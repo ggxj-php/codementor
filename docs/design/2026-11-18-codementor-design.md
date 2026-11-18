@@ -457,7 +457,7 @@ deck/web/app.py          # include_router(edu_router)、/study、/teacher 静态
 deck/web/static/{study.html,study.js,teacher.html,teacher.js,edu.css}
 scripts/{seed_course.py,eval_20.py,smoke_huawei.py,check_secrets.py}
 tests/test_edu_*.py
-docs/design/{architecture.png,architecture.dot,reproduce.md,env-inventory.md}
+docs/design/{architecture.png,render_arch.py,reproduce.md,env-inventory.md}
 ```
 
 ---
