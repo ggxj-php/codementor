@@ -1,0 +1,496 @@
+"""教育域存储：课程 / 题库 / 提交 / 掌握度 / 班级看板。
+
+开发用 SQLite（本文件）；比赛环境用 GaussDB 时保持同一组方法签名，
+把 `conn()` 换成 GaussDB 连接即可（见 docs/design 的迁移说明）。
+"""
+import json
+import sqlite3
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+from . import config
+from .schema import SCHEMA
+
+
+def _now() -> float:
+    return time.time()
+
+
+def _dumps(value) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _loads(value, default):
+    if value is None or value == "":
+        return default
+    if isinstance(value, (list, dict)):
+        return value
+    try:
+        return json.loads(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _kp_list(value) -> list:
+    return _loads(value, [])
+
+
+def _public_exercise(row) -> dict:
+    return {
+        "id": row["id"],
+        "chapter_id": row["chapter_id"],
+        "type": row["type"],
+        "title": row["title"],
+        "stem": row["stem"],
+        "options": _loads(row["options"], []),
+        "difficulty": row["difficulty"],
+        "kp_tags": _kp_list(row["kp_tags"]),
+        "source_ref": row["source_ref"],
+    }
+
+
+class EduStore:
+    def __init__(self, path: str | None = None):
+        self.path = str(path or config.EDU_DB_PATH)
+
+    # ---------- 连接 ----------
+
+    @contextmanager
+    def conn(self):
+        if not config.is_sqlite():
+            raise RuntimeError(
+                "EDU_DB_BACKEND 不是 sqlite；GaussDB 适配见 docs/design（需要比赛环境连接串）"
+            )
+        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(self.path, timeout=10)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL")
+        try:
+            yield conn
+            conn.commit()
+        finally:
+            conn.close()
+
+    def init(self) -> "EduStore":
+        with self.conn() as conn:
+            conn.executescript(SCHEMA)
+        return self
+
+    # ---------- 内容 ----------
+
+    def upsert_content(self, course: dict, chapter: dict, exercises: list) -> None:
+        with self.conn() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO courses(id, name, description, kb_prefix) VALUES (?,?,?,?)",
+                (course["id"], course["name"], course.get("description", ""), course.get("kb_prefix", "")),
+            )
+            conn.execute(
+                "INSERT OR REPLACE INTO chapters(id, course_id, title, order_no, kp_tags) "
+                "VALUES (?,?,?,?,?)",
+                (chapter["id"], chapter.get("course_id", course["id"]), chapter["title"],
+                 chapter.get("order_no", 0), _dumps(chapter.get("kp_tags", []))),
+            )
+            for item in exercises:
+                conn.execute(
+                    "INSERT OR REPLACE INTO exercises"
+                    "(id, chapter_id, type, title, stem, options, answer, starter_code,"
+                    " explanation, difficulty, kp_tags, source_ref) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        item["id"], chapter["id"], item["type"], item["title"], item["stem"],
+                        _dumps(item.get("options") or []), item.get("answer", ""),
+                        item.get("starter_code", ""), item.get("explanation", ""),
+                        item.get("difficulty", 2), _dumps(item.get("kp_tags", [])),
+                        item.get("source_ref", ""),
+                    ),
+                )
+                self._replace_tests(conn, item)
+
+    @staticmethod
+    def _replace_tests(conn, item: dict) -> None:
+        conn.execute("DELETE FROM exercise_tests WHERE exercise_id = ?", (item["id"],))
+        order = 0
+        for is_sample, key in ((1, "sample_tests"), (0, "hidden_tests")):
+            for case in item.get(key) or []:
+                conn.execute(
+                    "INSERT INTO exercise_tests(exercise_id, input, expected, is_sample, order_no) "
+                    "VALUES (?,?,?,?,?)",
+                    (item["id"], case.get("input", ""), case.get("expected", ""), is_sample, order),
+                )
+                order += 1
+
+    def list_courses(self, user_id: int) -> list:
+        with self.conn() as conn:
+            courses = [dict(r) for r in conn.execute("SELECT * FROM courses ORDER BY id")]
+            for course in courses:
+                course["chapters"] = conn.execute(
+                    "SELECT COUNT(*) AS n FROM chapters WHERE course_id = ?", (course["id"],)
+                ).fetchone()["n"]
+                course["total_exercises"] = conn.execute(
+                    "SELECT COUNT(*) AS n FROM exercises x JOIN chapters c ON c.id = x.chapter_id "
+                    "WHERE c.course_id = ?", (course["id"],)
+                ).fetchone()["n"]
+                course["done_exercises"] = conn.execute(
+                    "SELECT COUNT(DISTINCT a.exercise_id) AS n FROM attempts a "
+                    "JOIN exercises x ON x.id = a.exercise_id "
+                    "JOIN chapters c ON c.id = x.chapter_id "
+                    "WHERE c.course_id = ? AND a.user_id = ? AND a.verdict = 'pass'",
+                    (course["id"], user_id),
+                ).fetchone()["n"]
+                total = course["total_exercises"] or 1
+                course["progress"] = round(course["done_exercises"] / total, 3)
+                course["mastery"] = self._avg_mastery(conn, user_id, course["id"])
+        return courses
+
+    @staticmethod
+    def _avg_mastery(conn, user_id: int, course_id: int) -> float:
+        # 知识点是 JSON 数组，SQL 里拆不方便；直接按课程题目取 kp 再查掌握度。
+        kps = set()
+        for row in conn.execute(
+            "SELECT x.kp_tags FROM exercises x JOIN chapters c ON c.id = x.chapter_id "
+            "WHERE c.course_id = ?", (course_id,)
+        ):
+            kps.update(_kp_list(row["kp_tags"]))
+        if not kps:
+            return 0.0
+        scores = []
+        for kp in kps:
+            hit = conn.execute(
+                "SELECT score FROM mastery WHERE user_id = ? AND kp = ?", (user_id, kp)
+            ).fetchone()
+            if hit:
+                scores.append(hit["score"])
+        return round(sum(scores) / len(scores), 3) if scores else 0.0
+
+    def outline(self, course_id: int, user_id: int) -> dict:
+        with self.conn() as conn:
+            course = conn.execute("SELECT * FROM courses WHERE id = ?", (course_id,)).fetchone()
+            if not course:
+                return {}
+            chapters = []
+            for chapter in conn.execute(
+                "SELECT * FROM chapters WHERE course_id = ? ORDER BY order_no, id", (course_id,)
+            ):
+                exercises = []
+                for row in conn.execute(
+                    "SELECT * FROM exercises WHERE chapter_id = ? ORDER BY id", (chapter["id"],)
+                ):
+                    status = "todo"
+                    passed = conn.execute(
+                        "SELECT 1 FROM attempts WHERE user_id = ? AND exercise_id = ? "
+                        "AND verdict = 'pass' LIMIT 1", (user_id, row["id"])
+                    ).fetchone()
+                    tried = conn.execute(
+                        "SELECT 1 FROM attempts WHERE user_id = ? AND exercise_id = ? LIMIT 1",
+                        (user_id, row["id"]),
+                    ).fetchone()
+                    if passed:
+                        status = "passed"
+                    elif tried:
+                        status = "attempted"
+                    exercises.append({
+                        "id": row["id"],
+                        "type": row["type"],
+                        "title": row["title"],
+                        "difficulty": row["difficulty"],
+                        "kp_tags": _kp_list(row["kp_tags"]),
+                        "status": status,
+                    })
+                chapters.append({
+                    "id": chapter["id"],
+                    "title": chapter["title"],
+                    "order_no": chapter["order_no"],
+                    "kp_tags": _kp_list(chapter["kp_tags"]),
+                    "exercises": exercises,
+                })
+            return {"id": course["id"], "name": course["name"],
+                    "description": course["description"], "chapters": chapters}
+
+    def get_exercise(self, exercise_id: int, include_answer: bool = False) -> dict:
+        with self.conn() as conn:
+            row = conn.execute("SELECT * FROM exercises WHERE id = ?", (exercise_id,)).fetchone()
+            if not row:
+                return {}
+            data = _public_exercise(row)
+            data["sample_tests"] = self._tests(conn, exercise_id, sample=True)
+            data["hint_levels"] = 3
+            if include_answer:
+                data["answer"] = row["answer"]
+                data["explanation"] = row["explanation"]
+            return data
+
+    def get_tests(self, exercise_id: int, sample: bool | None = None) -> list:
+        with self.conn() as conn:
+            return self._tests(conn, exercise_id, sample)
+
+    @staticmethod
+    def _tests(conn, exercise_id: int, sample: bool | None = None) -> list:
+        sql = "SELECT input, expected, is_sample FROM exercise_tests WHERE exercise_id = ?"
+        args = [exercise_id]
+        if sample is True:
+            sql += " AND is_sample = 1"
+        elif sample is False:
+            sql += " AND is_sample = 0"
+        sql += " ORDER BY order_no, id"
+        return [{"input": r["input"], "expected": r["expected"]} for r in conn.execute(sql, args)]
+
+    def chapter_of_exercise(self, exercise_id: int) -> dict:
+        with self.conn() as conn:
+            row = conn.execute(
+                "SELECT c.* FROM chapters c JOIN exercises x ON x.chapter_id = c.id WHERE x.id = ?",
+                (exercise_id,),
+            ).fetchone()
+            return dict(row) if row else {}
+
+    # ---------- 提交 ----------
+
+    def create_attempt(self, user_id: int, exercise_id: int, answer: str, verdict: str,
+                       score: float, failed_cases: int, error_class: str,
+                       judge_ms: int, hint_level: int, duration_ms: int) -> int:
+        with self.conn() as conn:
+            cur = conn.execute(
+                "INSERT INTO attempts(user_id, exercise_id, answer, verdict, score, failed_cases,"
+                " error_class, judge_ms, hint_level, duration_ms, created_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (user_id, exercise_id, answer, verdict, score, failed_cases, error_class,
+                 judge_ms, hint_level, duration_ms, _now()),
+            )
+            return int(cur.lastrowid)
+
+    def get_attempt(self, attempt_id: int) -> dict:
+        with self.conn() as conn:
+            row = conn.execute("SELECT * FROM attempts WHERE id = ?", (attempt_id,)).fetchone()
+            return dict(row) if row else {}
+
+    def list_attempts(self, user_id: int, limit: int = 20) -> list:
+        with self.conn() as conn:
+            rows = conn.execute(
+                "SELECT a.*, x.title, x.type FROM attempts a JOIN exercises x ON x.id = a.exercise_id "
+                "WHERE a.user_id = ? ORDER BY a.id DESC LIMIT ?",
+                (user_id, limit),
+            )
+            return [dict(r) for r in rows]
+
+    def has_passed(self, user_id: int, exercise_id: int) -> bool:
+        with self.conn() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM attempts WHERE user_id = ? AND exercise_id = ? AND verdict = 'pass' LIMIT 1",
+                (user_id, exercise_id),
+            ).fetchone()
+            return bool(row)
+
+    # ---------- 掌握度 ----------
+
+    def upsert_mastery(self, user_id: int, kp: str, score: float, attempts: int) -> None:
+        with self.conn() as conn:
+            conn.execute(
+                "INSERT INTO mastery(user_id, kp, score, attempts, updated_at) VALUES (?,?,?,?,?) "
+                "ON CONFLICT(user_id, kp) DO UPDATE SET score = excluded.score, "
+                "attempts = excluded.attempts, updated_at = excluded.updated_at",
+                (user_id, kp, score, attempts, _now()),
+            )
+
+    def get_mastery(self, user_id: int) -> list:
+        with self.conn() as conn:
+            rows = conn.execute(
+                "SELECT kp, score, attempts FROM mastery WHERE user_id = ? ORDER BY kp", (user_id,)
+            )
+            return [dict(r) for r in rows]
+
+    def get_mastery_map(self, user_id: int) -> dict:
+        return {item["kp"]: item["score"] for item in self.get_mastery(user_id)}
+
+    def upsert_mastery_delta(self, user_id: int, kp: str, delta_score: float, new_score: float) -> None:
+        with self.conn() as conn:
+            row = conn.execute(
+                "SELECT attempts FROM mastery WHERE user_id = ? AND kp = ?", (user_id, kp)
+            ).fetchone()
+            attempts = (row["attempts"] if row else 0) + 1
+            conn.execute(
+                "INSERT INTO mastery(user_id, kp, score, attempts, updated_at) VALUES (?,?,?,?,?) "
+                "ON CONFLICT(user_id, kp) DO UPDATE SET score = excluded.score, "
+                "attempts = excluded.attempts, updated_at = excluded.updated_at",
+                (user_id, kp, new_score, attempts, _now()),
+            )
+
+    def record_event(self, user_id: int, event_type: str, payload: dict | None = None) -> None:
+        with self.conn() as conn:
+            conn.execute(
+                "INSERT INTO learning_events(user_id, event_type, payload, ts) VALUES (?,?,?,?)",
+                (user_id, event_type, _dumps(payload or {}), _now()),
+            )
+
+    # ---------- 班级 / 看板 ----------
+
+    def ensure_class(self, class_id: int, name: str, course_id: int,
+                     teacher_user_id: int | None = None, term: str = "") -> None:
+        with self.conn() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO classes(id, name, course_id, teacher_user_id, term) "
+                "VALUES (?,?,?,?,?)",
+                (class_id, name, course_id, teacher_user_id, term),
+            )
+
+    def enroll(self, class_id: int, user_id: int, role: str = "student",
+               display_name: str = "") -> None:
+        with self.conn() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO enrollments(class_id, user_id, role, display_name) "
+                "VALUES (?,?,?,?)",
+                (class_id, user_id, role, display_name or f"学生{user_id}"),
+            )
+
+    def list_classes(self, teacher_user_id: int | None = None) -> list:
+        with self.conn() as conn:
+            if teacher_user_id:
+                rows = conn.execute(
+                    "SELECT * FROM classes WHERE teacher_user_id = ? OR teacher_user_id IS NULL "
+                    "ORDER BY id", (teacher_user_id,)
+                )
+            else:
+                rows = conn.execute("SELECT * FROM classes ORDER BY id")
+            return [dict(r) for r in rows]
+
+    def class_overview(self, class_id: int) -> dict:
+        with self.conn() as conn:
+            cls = conn.execute("SELECT * FROM classes WHERE id = ?", (class_id,)).fetchone()
+            if not cls:
+                return {}
+            base = (
+                "FROM attempts a JOIN enrollments e ON e.user_id = a.user_id AND e.class_id = ? "
+                "WHERE e.role = 'student'"
+            )
+            agg = conn.execute(
+                "SELECT COUNT(*) AS total, COALESCE(SUM(a.verdict = 'pass'), 0) AS passed, "
+                "COALESCE(AVG(a.duration_ms), 0) AS avg_ms " + base,
+                (class_id,),
+            ).fetchone()
+            students = conn.execute(
+                "SELECT COUNT(*) AS n FROM enrollments WHERE class_id = ? AND role = 'student'",
+                (class_id,),
+            ).fetchone()["n"]
+            week_ago = _now() - 7 * 86400
+            active = conn.execute(
+                "SELECT COUNT(DISTINCT a.user_id) AS n " + base + " AND a.created_at >= ?",
+                (class_id, week_ago),
+            ).fetchone()["n"]
+            top_wrong = [
+                {"exercise_id": r["exercise_id"], "title": r["title"], "wrong": r["wrong"]}
+                for r in conn.execute(
+                    "SELECT a.exercise_id, x.title, COUNT(*) AS wrong "
+                    "FROM attempts a "
+                    "JOIN enrollments e ON e.user_id = a.user_id AND e.class_id = ? "
+                    "JOIN exercises x ON x.id = a.exercise_id "
+                    "WHERE e.role = 'student' AND a.verdict != 'pass' "
+                    "GROUP BY a.exercise_id, x.title ORDER BY wrong DESC LIMIT 5",
+                    (class_id,),
+                )
+            ]
+            errors = [
+                {"error_class": r["error_class"] or "未分类", "count": r["n"]}
+                for r in conn.execute(
+                    "SELECT a.error_class, COUNT(*) AS n "
+                    "FROM attempts a JOIN enrollments e ON e.user_id = a.user_id AND e.class_id = ? "
+                    "WHERE e.role = 'student' AND a.error_class IS NOT NULL AND a.error_class != '' "
+                    "GROUP BY a.error_class ORDER BY n DESC",
+                    (class_id,),
+                )
+            ]
+            total = agg["total"] or 0
+            return {
+                "class_id": class_id,
+                "class_name": cls["name"],
+                "course_id": cls["course_id"],
+                "students": students,
+                "submissions": total,
+                "pass_rate": round((agg["passed"] or 0) / total, 3) if total else 0.0,
+                "avg_minutes": round((agg["avg_ms"] or 0) / 60000, 1),
+                "active_students": active,
+                "top_wrong": top_wrong,
+                "error_class_dist": errors,
+            }
+
+    def class_heatmap(self, class_id: int) -> dict:
+        with self.conn() as conn:
+            cls = conn.execute("SELECT * FROM classes WHERE id = ?", (class_id,)).fetchone()
+            if not cls:
+                return {}
+            kps = []
+            for row in conn.execute(
+                "SELECT x.kp_tags FROM exercises x JOIN chapters c ON c.id = x.chapter_id "
+                "WHERE c.course_id = ?", (cls["course_id"],)
+            ):
+                for kp in _kp_list(row["kp_tags"]):
+                    if kp not in kps:
+                        kps.append(kp)
+            students = []
+            for row in conn.execute(
+                "SELECT user_id, display_name FROM enrollments "
+                "WHERE class_id = ? AND role = 'student' ORDER BY user_id", (class_id,)
+            ):
+                mastery = self.get_mastery_map(row["user_id"])
+                students.append({
+                    "user_id": row["user_id"],
+                    "name": row["display_name"] or f"学生{row['user_id']}",
+                    "cells": [round(mastery.get(kp, 0.0), 3) for kp in kps],
+                })
+            return {"class_id": class_id, "kps": kps, "students": students}
+
+    def class_students(self, class_id: int) -> list:
+        with self.conn() as conn:
+            course_id = self._class_course(conn, class_id)
+            result = []
+            for row in conn.execute(
+                "SELECT user_id, display_name FROM enrollments "
+                "WHERE class_id = ? AND role = 'student' ORDER BY user_id", (class_id,)
+            ):
+                uid = row["user_id"]
+                agg = conn.execute(
+                    "SELECT COUNT(*) AS n, COALESCE(SUM(verdict = 'pass'), 0) AS passed, "
+                    "MAX(created_at) AS last_ts FROM attempts WHERE user_id = ?", (uid,)
+                ).fetchone()
+                done = conn.execute(
+                    "SELECT COUNT(DISTINCT a.exercise_id) AS n FROM attempts a "
+                    "JOIN exercises x ON x.id = a.exercise_id JOIN chapters c ON c.id = x.chapter_id "
+                    "WHERE a.user_id = ? AND a.verdict = 'pass' AND c.course_id = ?",
+                    (uid, course_id),
+                ).fetchone()["n"]
+                total = conn.execute(
+                    "SELECT COUNT(*) AS n FROM exercises x JOIN chapters c ON c.id = x.chapter_id "
+                    "WHERE c.course_id = ?", (course_id,)
+                ).fetchone()["n"]
+                mastery = self.get_mastery(uid)
+                avg = round(sum(m["score"] for m in mastery) / len(mastery), 3) if mastery else 0.0
+                result.append({
+                    "user_id": uid,
+                    "name": row["display_name"] or f"学生{uid}",
+                    "submissions": agg["n"],
+                    "passed": agg["passed"],
+                    "done": done,
+                    "total": total,
+                    "mastery": avg,
+                    "last_active": agg["last_ts"],
+                })
+            return result
+
+    @staticmethod
+    def _class_course(conn, class_id: int) -> int:
+        row = conn.execute("SELECT course_id FROM classes WHERE id = ?", (class_id,)).fetchone()
+        return row["course_id"] if row else 0
+
+    def reset_demo_attempts(self, class_id: int) -> None:
+        with self.conn() as conn:
+            uids = [r["user_id"] for r in conn.execute(
+                "SELECT user_id FROM enrollments WHERE class_id = ?", (class_id,)
+            )]
+            if not uids:
+                return
+            marks = ",".join("?" for _ in uids)
+            conn.execute(f"DELETE FROM attempts WHERE user_id IN ({marks})", uids)
+            conn.execute(f"DELETE FROM mastery WHERE user_id IN ({marks})", uids)
+            conn.execute(f"DELETE FROM learning_events WHERE user_id IN ({marks})", uids)
+
+
+def get_store(path: str | None = None) -> EduStore:
+    return EduStore(path)

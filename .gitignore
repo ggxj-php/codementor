@@ -25,8 +25,10 @@ workspace/
 .venv/
 
 
-# 知识库文档：自己放，仓库里不带
-knowledge/
+# 知识库文档：默认不提交（版权）；比赛自写的讲义例外，随仓库走
+knowledge/*
+!knowledge/ds-tree/
+!knowledge/ds-tree/**
 
 # 身份卡（人设包）：部署数据，仓库里只带自动生成的默认卡
 personas/*

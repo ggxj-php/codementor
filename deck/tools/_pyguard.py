@@ -119,13 +119,14 @@ def main():
             name = args[0]
             blocked = (name in BLOCKED_MODULES
                        or any(name.startswith(m + ".") for m in BLOCKED_MODULES))
-            if blocked and skill_mode and name.split(".")[0] in ("subprocess", "socket", "ctypes", "_ctypes"):
+            if not blocked:
+                return
+            if skill_mode and name.split(".")[0] in ("subprocess", "socket", "ctypes", "_ctypes"):
                 return          # 技能脚本：允许 import，实际动作另有审计
-                # 抛 ImportError 而不是 PermissionError：标准库里有些 import 是
-                # try ... except ImportError 的（比如 ntpath 试 _winapi、pathlib 试 nt），
-                # 抛别的异常会把正常库的 import 链整个炸掉。
-                raise ImportError(f"安全拦截：导入 {name} 模块被禁止（可能绕开安全限制）")
-            return
+            # 抛 ImportError 而不是 PermissionError：标准库里有些 import 是
+            # try ... except ImportError 的（比如 ntpath 试 _winapi、pathlib 试 nt），
+            # 抛别的异常会把正常库的 import 链整个炸掉。
+            raise ImportError(f"安全拦截：导入 {name} 模块被禁止（可能绕开安全限制）")
 
         if event == "open":
             path, mode, flags = args[0], args[1], args[2]
