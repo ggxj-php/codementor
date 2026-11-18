@@ -7,6 +7,7 @@
 不依赖 graphviz；用 Pillow 画，尺寸和文字位置完全可控，方便随时改文案。
 """
 import os
+
 from PIL import Image, ImageDraw, ImageFont
 
 S = 2                      # 超采样倍数
