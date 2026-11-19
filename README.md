@@ -33,6 +33,7 @@
 
 | 文档 | 内容 |
 |---|---|
+| [项目报告（申请表用）](docs/apply/2026-11-19-CodeMentor-项目报告.md) · [Word 版](docs/apply/CodeMentor-项目报告.docx) | 项目背景、选题方向、功能、技术方案、创新点、团队与进度、表单速填 |
 | [技术方案](docs/design/2026-11-18-codementor-design.md) | 技术选型、华为云架构、12 天拆解、MVP 页面/接口清单、20 题评测 |
 | [资源清单](docs/design/env-inventory.md) | 比赛环境资源与隔离检查（不写 IP/账号/密钥） |
 | [复现说明](docs/design/reproduce.md) | 新环境 30 分钟跑起来 |
