@@ -328,9 +328,11 @@ def generate_code_question(topic: str, difficulty: int = 2, mode: str = "origina
         if llm is None:
             from ..llm import complete
 
-            raw = complete([{"role": "user", "content": prompt}], max_tokens=8000)
+            raw = complete([{"role": "user", "content": prompt}], max_tokens=8000,
+                           thinking=False)
         else:
-            raw = llm([{"role": "user", "content": prompt}], max_tokens=8000)
+            raw = llm([{"role": "user", "content": prompt}], max_tokens=8000,
+                      thinking=False)
     except Exception:                                # noqa: BLE001
         raw = ""
     text = clean_llm_text(raw)
@@ -454,9 +456,11 @@ def generate_question(topic: str, qtype: str = "choice", difficulty: int = 2,
         if llm is None:
             from ..llm import complete
 
-            raw = complete([{"role": "user", "content": prompt}], max_tokens=4000)
+            raw = complete([{"role": "user", "content": prompt}], max_tokens=2200,
+                           thinking=False)
         else:
-            raw = llm([{"role": "user", "content": prompt}], max_tokens=4000)
+            raw = llm([{"role": "user", "content": prompt}], max_tokens=2200,
+                      thinking=False)
     except Exception:                                # noqa: BLE001
         raw = ""
     data = _extract_json(clean_llm_text(raw))

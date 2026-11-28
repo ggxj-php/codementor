@@ -547,21 +547,28 @@
       const topic = $("#ai-topic").value.trim() || "本章重点知识点";
       aiBatch = [];
       let done = 0;
-      $("#ai-preview").innerHTML = `批量生成中… 0/${total}`;
-      try {
-        for (const [type, count] of Object.entries(counts)) {
-          for (let i = 0; i < count; i++) {
-            const data = await api("/api/edu/admin/generate_question", { method: "POST", body: {
-              topic, type, chapter_id: chapterId,
-              difficulty: Number($("#ai-difficulty").value), mode: $("#ai-mode").value,
-            }});
-            const q = data.question;
-            q.type = type;
-            aiBatch.push(q);
-            done += 1;
-            $("#ai-preview").innerHTML = `批量生成中… ${done}/${total}`;
-          }
+      const jobs = [];
+      for (const [type, count] of Object.entries(counts)) {
+        for (let i = 0; i < count; i++) jobs.push(type);
+      }
+      $("#ai-preview").innerHTML = `批量生成中… 0/${total}（最多 3 道并行）`;
+      let cursor = 0;
+      const worker = async () => {
+        while (cursor < jobs.length) {
+          const type = jobs[cursor++];
+          const data = await api("/api/edu/admin/generate_question", { method: "POST", body: {
+            topic, type, chapter_id: chapterId,
+            difficulty: Number($("#ai-difficulty").value), mode: $("#ai-mode").value,
+          }});
+          const q = data.question;
+          q.type = type;
+          aiBatch.push(q);
+          done += 1;
+          $("#ai-preview").innerHTML = `批量生成中… ${done}/${total}`;
         }
+      };
+      try {
+        await Promise.all([worker(), worker(), worker()]);
         renderAiBatch();
       } catch (err) {
         $("#ai-preview").innerHTML = `<span class="login-hint">${esc(err.message)}</span>`;
