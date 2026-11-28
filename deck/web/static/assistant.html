@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>码上学 · AI 助教</title>
   <link rel="stylesheet" href="/static/edu.css" />
-  <link rel="stylesheet" href="/static/assistant.css?v=20261128d" />
+  <link rel="stylesheet" href="/static/assistant.css?v=20261128e" />
   <script>
     window.MathJax = {
       tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']] },
@@ -205,10 +205,13 @@
               } else if (ev.type === "tool_end" && ev.name === "search_knowledge") {
                 const match = String(ev.result || "").match(/【([^】]+)】/);
                 if (match) {
-                  const cite = document.createElement("div");
-                  cite.className = "a-cite";
-                  cite.textContent = "出处：" + match[1];
-                  bot.appendChild(cite);
+                  const citeText = "出处：" + match[1];
+                  if (!Array.from(bot.querySelectorAll(".a-cite")).some((el) => el.textContent === citeText)) {
+                    const cite = document.createElement("div");
+                    cite.className = "a-cite";
+                    cite.textContent = citeText;
+                    bot.appendChild(cite);
+                  }
                 }
                 status.textContent = "";
               } else if (ev.type === "artifact") {
