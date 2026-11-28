@@ -44,50 +44,75 @@
       return `<div style="white-space:pre-wrap">${esc(answer)}</div>`;
     }
 
-    function render() {
+    let selectedStudentId = null;
+
+    function renderList() {
       if (!students.length) {
         $("#page").innerHTML = `<div class="card"><h1>${esc(assignment.title)}</h1><p class="muted">还没有学生交卷。</p></div>`;
         return;
       }
-      const cards = students.map((stu) => {
-        const details = stu.details || [];
-        const rows = paper.map((q, index) => {
-          const detail = details[index] || {};
-          const pending = detail.pending || (q.type === "analysis" && !detail.manual && !assignment.ai_grade);
-          const gradeInput = pending ? `
-            <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-              <input type="number" min="0" max="100" value="${detail.score !== undefined ? Math.round((detail.score || 0) * 100) : 0}" class="grade-score" data-index="${index}" style="width:90px;padding:6px;border:1px solid var(--line);border-radius:8px" /> 分
-              <input type="text" value="${esc(detail.feedback || "")}" class="grade-fb" data-index="${index}" placeholder="评语" style="flex:1;padding:6px;border:1px solid var(--line);border-radius:8px" />
-            </div>` : "";
-          return `<div style="border-top:1px solid var(--line);padding:10px 0">
-            <p class="muted">第 ${index + 1} 题 · ${q.type} ${pending ? "（待批改）" : ""}</p>
-            <p style="white-space:pre-wrap">${esc(mathify(q.stem || q.title || ""))}</p>
-            <p><b>学生答案：</b></p>
-            ${answerHtml(q, (stu.answers || [])[index])}
-            ${detail.score !== undefined && !pending ? `<p class="${detail.ok ? "tag-pass" : "tag-fail"}">得分 ${Math.round((detail.score || 0) * 100)}% ${esc(detail.feedback || "")}</p>` : ""}
-            ${detail.ai_pending ? `<p class="muted">AI 可疑率分析中…（规则预筛 ${Math.round(detail.ai_suspicion || 0)}%，稍后刷新）</p>` : ""}
-            ${!detail.ai_pending && (detail.ai_suspicion || 0) >= 55 ? `<p><span class="chip" style="background:#ffe8e8;color:#b91c1c">AI 可疑 ${Math.round(detail.ai_suspicion)}%</span>
-              <span class="muted">${detail.ai_method === "rules+ai" ? "AI+规则" : "规则"}${detail.ai_confidence ? ` · 置信 ${Math.round(detail.ai_confidence * 100)}%` : ""} · ${esc((detail.ai_reasons || []).slice(0, 3).join("；"))}</span></p>` : ""}
-            ${!detail.ai_pending && (detail.ai_suspicion || 0) >= 55 ? "" : ""}
-            ${gradeInput}
-          </div>`;
-        }).join("");
-        return `<div class="card" data-user="${stu.user_id}">
-          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-            <h2 style="margin:0">${esc(stu.name)}</h2>
-            <span class="chip">${stu.status === "pending" ? "待批改" : "已批改"}</span>
-            <b>${Math.round((stu.score || 0) * 100)}%</b>
-            ${usedText(stu) ? `<span class="muted">用时 ${usedText(stu)}</span>` : ""}
-            ${stu.submitted_at ? `<span class="muted">交卷 ${new Date(stu.submitted_at * 1000).toLocaleString()}</span>` : ""}
-            <button class="btn primary" data-save="${stu.user_id}">保存批改</button>
-            <button class="btn" data-reset="${stu.user_id}" style="margin-left:8px">重置答卷</button>
-          </div>
-          ${rows}
+      const totalScore = students.reduce((n, s) => n + (s.score || 0), 0);
+      const avg = Math.round((totalScore / students.length) * 100);
+      const rows = students.map((stu) => `<div class="exercise" data-open="${stu.user_id}" style="cursor:pointer">
+        <span class="idx">${stu.status === "pending" ? "待" : "已"}</span>
+        <span style="flex:1"><b>${esc(stu.name)}</b><br>
+          <span class="muted">得分 ${Math.round((stu.score || 0) * 100)}%
+          ${usedText(stu) ? ` · 用时 ${usedText(stu)}` : ""}
+          ${stu.submitted_at ? ` · 交卷 ${new Date(stu.submitted_at * 1000).toLocaleString()}` : ""}</span>
+        </span>
+        <span class="status">批改 →</span>
+      </div>`).join("");
+      $("#page").innerHTML = `<div class="card">
+        <h1>${esc(assignment.title)}</h1>
+        <p class="muted">${assignment.kind === "exam" ? "考试" : "作业"} · ${students.length} 人交卷 · 平均分 ${avg}%
+        ${assignment.ai_grade ? ` · AI 判简答（${assignment.ai_strictness >= 4 ? "严格" : assignment.ai_strictness <= 2 ? "宽松" : "标准"}）` : " · 简答题手动批改"}</p>
+        <div class="exercise-list" style="margin-top:10px">${rows}</div>
+      </div>`;
+      document.querySelectorAll("[data-open]").forEach((el) => {
+        el.onclick = () => { selectedStudentId = Number(el.dataset.open); render(); };
+      });
+    }
+
+    function renderDetail(stu) {
+      const details = stu.details || [];
+      const rows = paper.map((q, index) => {
+        const detail = details[index] || {};
+        const pending = detail.pending || (q.type === "analysis" && !detail.manual && !assignment.ai_grade);
+        const gradeInput = pending ? `
+          <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <input type="number" min="0" max="100" value="${detail.score !== undefined ? Math.round((detail.score || 0) * 100) : 0}" class="grade-score" data-index="${index}" style="width:90px;padding:6px;border:1px solid var(--line);border-radius:8px" /> 分
+            <input type="text" value="${esc(detail.feedback || "")}" class="grade-fb" data-index="${index}" placeholder="评语" style="flex:1;padding:6px;border:1px solid var(--line);border-radius:8px" />
+          </div>` : "";
+        return `<div style="border-top:1px solid var(--line);padding:10px 0">
+          <p class="muted">第 ${index + 1} 题 · ${q.type} ${pending ? "（待批改）" : ""}</p>
+          <p style="white-space:pre-wrap">${esc(mathify(q.stem || q.title || ""))}</p>
+          <p><b>学生答案：</b></p>
+          ${answerHtml(q, (stu.answers || [])[index])}
+          ${detail.score !== undefined && !pending ? `<p class="${detail.ok ? "tag-pass" : "tag-fail"}">得分 ${Math.round((detail.score || 0) * 100)}% ${esc(detail.feedback || "")}</p>` : ""}
+          ${detail.ai_pending ? `<p class="muted">AI 可疑率分析中…（规则预筛 ${Math.round(detail.ai_suspicion || 0)}%，稍后刷新）</p>` : ""}
+          ${!detail.ai_pending && (detail.ai_suspicion || 0) >= 55 ? `<p><span class="chip" style="background:#ffe8e8;color:#b91c1c">AI 可疑 ${Math.round(detail.ai_suspicion)}%</span>
+            <span class="muted">${detail.ai_method === "rules+ai" ? "AI+规则" : "规则"}${detail.ai_confidence ? ` · 置信 ${Math.round(detail.ai_confidence * 100)}%` : ""} · ${esc((detail.ai_reasons || []).slice(0, 3).join("；"))}</span></p>` : ""}
+          ${gradeInput}
         </div>`;
       }).join("");
-      $("#page").innerHTML = `<div class="card"><h1>${esc(assignment.title)}</h1>
-        <p class="muted">${assignment.kind === "exam" ? "考试" : "作业"} · 共 ${students.length} 人交卷
-        ${assignment.ai_grade ? ` · AI 判简答（${assignment.ai_strictness >= 4 ? "严格" : assignment.ai_strictness <= 2 ? "宽松" : "标准"}）` : " · 简答题手动批改"}</p></div>` + cards;
+      $("#page").innerHTML = `<div class="card">
+        <p><button class="btn" id="back-list">← 返回学生列表</button></p>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <h1 style="margin:0">${esc(stu.name)}</h1>
+          <span class="chip">${stu.status === "pending" ? "待批改" : "已批改"}</span>
+          <b>${Math.round((stu.score || 0) * 100)}%</b>
+          ${usedText(stu) ? `<span class="muted">用时 ${usedText(stu)}</span>` : ""}
+          ${stu.submitted_at ? `<span class="muted">交卷 ${new Date(stu.submitted_at * 1000).toLocaleString()}</span>` : ""}
+        </div>
+      </div>
+      <div class="card" data-user="${stu.user_id}">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-bottom:8px">
+          <button class="btn primary" data-save="${stu.user_id}">保存批改</button>
+          <button class="btn" data-reset="${stu.user_id}">重置答卷</button>
+        </div>
+        ${rows}
+      </div>`;
+      $("#back-list").onclick = () => { selectedStudentId = null; render(); };
       document.querySelectorAll("[data-save]").forEach((btn) => {
         btn.onclick = () => saveGrades(Number(btn.dataset.save), btn);
       });
@@ -97,11 +122,18 @@
           try {
             await api(`/api/edu/exams/${examId}/submissions/${btn.dataset.reset}`, { method: "DELETE" });
             CME.toast("已重置");
+            selectedStudentId = null;
             load();
           } catch (err) { CME.toast(err.message); }
         };
       });
       CME.typeset($("#page"));
+    }
+
+    function render() {
+      const stu = students.find((s) => Number(s.user_id) === Number(selectedStudentId));
+      if (stu) renderDetail(stu);
+      else { selectedStudentId = null; renderList(); }
     }
 
     async function saveGrades(userId, btn) {
