@@ -12,7 +12,7 @@
     <a class="nav-link" href="/">首页</a>
     <a class="nav-link" href="/study">学习中心</a>
     <a class="nav-link" href="/assistant">AI 助教</a>
-    <a class="nav-link active" href="/class">班级</a>
+    <a class="nav-link active" href="/class">课程</a>
     <a class="nav-link" href="/teacher" id="nav-teacher" hidden>教师看板</a>
     <span class="spacer"></span>
     <span class="muted" id="who"></span>
@@ -244,16 +244,6 @@
           try {
             await api("/api/edu/classes/join", { method: "POST", body: { code: $("#join-code").value.trim() } });
             toast("加入成功"); location.reload();
-          } catch (err) { toast(err.message); }
-        };
-      }
-      if (me.is_admin) {
-        $("#create-btn").onclick = async () => {
-          try {
-            const name = $("#class-name").value.trim();
-            if (!name) return toast("先填课程名称");
-            await api("/api/edu/classes", { method: "POST", body: { name, term: $("#class-term").value.trim() } });
-            toast("班级已创建"); location.reload();
           } catch (err) { toast(err.message); }
         };
       }
