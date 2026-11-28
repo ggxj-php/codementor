@@ -108,3 +108,55 @@ th { color: var(--sub); font-weight: 600; }
   .stats { grid-template-columns: repeat(2, 1fr); }
   .quick { grid-template-columns: 1fr; }
 }
+
+/* ---------- 2026 统一学生端 / 教师后台布局 ---------- */
+.home-hero { background: linear-gradient(135deg,#eef4ff,#fff 70%); border:1px solid var(--line); border-radius:18px; padding:20px; margin-bottom:14px; }
+.home-hero h1 { font-size:24px; margin:2px 0 2px; }
+.home-hero .stats { margin-top:12px; }
+.quick-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:14px; }
+.quick-tile { display:flex; flex-direction:column; align-items:center; gap:7px; background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px 8px; color:var(--ink); text-align:center; }
+.quick-tile:hover { border-color:#b9cdfb; background:#f8fbff; }
+.quick-tile .qi { width:54px; height:54px; border-radius:15px; display:flex; align-items:center; justify-content:center; font-size:23px; font-weight:700; color:#fff; }
+.quick-tile b { font-size:14px; font-weight:600; }
+.quick-tile span { font-size:11px; color:var(--sub); }
+.qi.blue { background:#2f6be6; } .qi.green { background:#18a058; } .qi.orange { background:#f59e0b; } .qi.purple { background:#7c5cff; }
+
+.bottom-nav { display:none; }
+@media (max-width:720px) {
+  body { padding-bottom:64px; }
+  .topbar { gap:8px; padding:10px 12px; }
+  .topbar .nav-link { display:none; }
+  .topbar .brand { flex:1; }
+  .topbar .spacer { display:none; }
+  .bottom-nav {
+    display:flex; position:fixed; left:0; right:0; bottom:0; z-index:30;
+    background:#fff; border-top:1px solid var(--line); padding:6px 4px max(6px, env(safe-area-inset-bottom));
+  }
+  .bottom-nav a { flex:1; text-align:center; color:var(--sub); font-size:12px; padding:4px 0; border-radius:10px; }
+  .bottom-nav a .bi { display:block; font-size:22px; line-height:1.3; }
+  .bottom-nav a.active { color:var(--blue); font-weight:600; }
+  .quick-grid { grid-template-columns:repeat(4,1fr); gap:8px; }
+  .quick-tile { padding:14px 4px; }
+  .quick-tile .qi { width:52px; height:52px; font-size:22px; }
+  .quick-tile span { display:none; }
+  .home-hero { padding:16px; }
+}
+@media (min-width:721px) {
+  .bottom-nav { display:none; }
+}
+
+/* 教师后台：桌面侧栏 / 手机横向标签 */
+.admin-layout { display:grid; grid-template-columns:190px minmax(0,1fr); gap:16px; align-items:start; }
+.admin-tabs { display:flex; flex-direction:column; gap:6px; position:sticky; top:76px; }
+.admin-tabs button { text-align:left; border:1px solid transparent; background:transparent; border-radius:10px; padding:9px 12px; cursor:pointer; color:var(--sub); }
+.admin-tabs button:hover { background:#eef3ff; }
+.admin-tabs button.active { background:#eef3ff; border-color:#c9dafb; color:#2f5fd0; font-weight:600; }
+.admin-main { min-width:0; }
+@media (max-width:800px) {
+  .admin-layout { display:block; }
+  .admin-tabs { flex-direction:row; overflow-x:auto; position:static; margin-bottom:12px; padding-bottom:2px; }
+  .admin-tabs button { white-space:nowrap; text-align:center; }
+}
+
+[hidden] { display: none !important; }
+.quick-grid { grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); }

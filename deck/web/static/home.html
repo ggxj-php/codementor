@@ -31,16 +31,28 @@
   </div>
 
   <div class="wrap">
-    <div class="hero">
+    <section class="home-hero">
       <p class="muted" id="hello-sub">正在加载…</p>
       <h1 id="hello">你好</h1>
       <div id="class-chip"></div>
       <div class="row" style="margin-top:12px">
         <a class="btn primary" id="continue-btn" href="/study">继续学习</a>
-        <a class="btn" href="/assistant">去问 AI 助教</a>
+        <a class="btn" href="/assistant">问 AI 助教</a>
         <a class="btn" href="/class">我的课程</a>
       </div>
       <div class="stats" id="stats"></div>
+    </section>
+
+    <div class="quick-grid">
+      <a class="quick-tile" href="/assistant"><span class="qi purple">AI</span><b>AI 助教</b><span>讲题 / 提示</span></a>
+      <a class="quick-tile" href="/study"><span class="qi blue">学</span><b>学习中心</b><span>课程 / 题库</span></a>
+      <a class="quick-tile" href="/class"><span class="qi green">课</span><b>我的课程</b><span>作业 / 考试</span></a>
+      <a class="quick-tile" href="/admin" id="quick-teacher" hidden><span class="qi orange">师</span><b>教师后台</b><span>课程 / 题库</span></a>
+    </div>
+
+    <div class="card">
+      <h2>我的课程</h2>
+      <div id="class-box" class="muted">加载中…</div>
     </div>
 
     <div class="row">
@@ -53,28 +65,8 @@
       </div>
       <div class="col">
         <div class="card">
-          <h2>我的课程</h2>
-          <div id="class-box" class="muted">加载中…</div>
-        </div>
-      </div>
-    </div>
-
-    <div class="row">
-      <div class="col">
-        <div class="card">
           <h2>继续学习</h2>
           <div id="next-exercise" class="muted">加载中…</div>
-        </div>
-      </div>
-      <div class="col">
-        <div class="card">
-          <h2>快捷入口</h2>
-          <div class="quick">
-            <a href="/assistant"><b>AI 助教</b><span class="muted">苏格拉底式讲题 / 引用讲义</span></a>
-            <a href="/study"><b>学习中心</b><span class="muted">课程 · 题库 · 试卷</span></a>
-            <a href="/class"><b>我的课程</b><span class="muted">课程码 / 作业 / 同学</span></a>
-            <a href="/admin" id="quick-teacher" hidden><b>教师后台</b><span class="muted">课程 / 题库 / 学情 / 试卷</span></a>
-          </div>
         </div>
       </div>
     </div>
@@ -99,6 +91,14 @@
       <div id="recent" class="muted">加载中…</div>
     </div>
   </div>
+
+
+  <nav class="bottom-nav">
+    <a href="/" class="active"><span class="bi">⌂</span>首页</a>
+    <a href="/study"><span class="bi">▤</span>学习</a>
+    <a href="/class"><span class="bi">▦</span>课程</a>
+    <a href="/assistant"><span class="bi">✦</span>AI</a>
+  </nav>
 
   <div id="modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:50;align-items:center;justify-content:center;padding:16px">
     <div style="background:#fff;border-radius:14px;max-width:720px;width:100%;max-height:85vh;overflow:auto;padding:18px">

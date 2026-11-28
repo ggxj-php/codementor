@@ -28,14 +28,16 @@
   </div>
 
   <div class="wrap">
-    <div class="admin-tabs">
+    <div class="admin-layout">
+    <nav class="admin-tabs">
       <button data-tab="overview" class="active">概览</button>
       <button data-tab="content">课程内容</button>
       <button data-tab="classes">课程</button>
       <button data-tab="dashboard">学情看板</button>
       <button data-tab="users">用户</button>
       <button data-tab="services">云服务</button>
-    </div>
+    </nav>
+    <div class="admin-main">
 
     <section class="admin-panel active" id="panel-overview">
       <div class="card"><h2>运行概览</h2><div class="metric" id="overview-metrics">加载中…</div></div>
@@ -159,6 +161,8 @@
       <div class="card"><h2>华为云服务</h2><div id="service-list" class="muted">加载中…</div></div>
       <div class="card"><h2>模型配置</h2><p class="muted">模型地址、模型名、Key 由服务器环境变量统一配置（不在此页面展示 Key）。</p><div id="model-info" class="muted"></div></div>
     </section>
+    </div>
+    </div>
   </div>
 
   <div id="admin-q-modal" hidden style="position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:60;padding:16px">

@@ -89,6 +89,10 @@ body {
 }
 .a-composer button:disabled { opacity: .5; cursor: not-allowed; }
 @media (max-width: 720px) {
+  body { padding-bottom: 64px; }
+  .a-topbar a:not(#nav-teacher) { display: none; }
+  .a-topbar .spacer { display: none; }
+  .a-topbar .name { font-size: 12px; }
   .a-history { position: fixed; left: 0; top: 0; bottom: 0; z-index: 20; border-right: 1px solid #e3e8f0; }
   .a-history[hidden] { display: none; }
   .msg .bubble { max-width: 88%; }
