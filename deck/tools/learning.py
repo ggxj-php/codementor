@@ -104,19 +104,35 @@ def my_learning(scope="all", limit=8):
                     f"- {sub['title']}（{'考试' if sub['kind']=='exam' else '作业'}，"
                     f"{course_names.get(sub['class_id'], '')}）得分 {round((sub['score'] or 0)*100)}%，"
                     f"状态 {sub['status']}")
+                custom = detail.get("questions") or []
                 for idx, d in enumerate(parsed):
-                    if d.get("ok") or d.get("pending"):
-                        continue
                     if idx >= len(ex_ids):
+                        ci = idx - len(ex_ids)
+                        q = custom[ci] if ci < len(custom) else {}
+                        qtype = q.get("type") or "fill"
+                        title = "简答题" if qtype in ("analysis", "short") else "自定义题"
+                        stem = q.get("stem") or ""
+                        kp = ""
+                    else:
+                        ex = store.get_exercise(int(ex_ids[idx]))
+                        if not ex:
+                            continue
+                        qtype = ex.get("type")
+                        title = ex.get("title") or f"#{ex_ids[idx]}"
+                        stem = ex.get("stem") or ""
+                        kp = ex.get("kp_tags") or ""
+                    # 简答题即使得分高也展示：学生常想让助教看“为什么扣了 5 分”
+                    if d.get("ok") and qtype not in ("analysis", "short") and not d.get("pending"):
                         continue
-                    ex = store.get_exercise(int(ex_ids[idx]))
-                    if not ex:
-                        continue
+                    status = ("待批改" if d.get("pending") else
+                              f"得分 {round((d.get('score') or 0) * 100)}%")
                     lines.append(
-                        f"  · 第{idx+1}题《{ex['title']}》做错；我的答案："
-                        f"{_short(answers[idx] if idx < len(answers) else '', 100)}；"
-                        f"知识点：{ex.get('kp_tags') or '无'}")
-                    lines.append(f"    题面：{_short(ex.get('stem'), 220)}")
+                        f"  · 第{idx+1}题《{title}》（{qtype}）{status}；我的答案："
+                        f"{_short(answers[idx] if idx < len(answers) else '', 180)}；"
+                        f"知识点：{kp or '无'}")
+                    if d.get("feedback"):
+                        lines.append(f"    评语：{_short(d.get('feedback'), 180)}")
+                    lines.append(f"    题面：{_short(stem, 240)}")
 
     if scope in ("all", "assignments"):
         with store.conn() as conn:
