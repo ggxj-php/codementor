@@ -930,7 +930,10 @@ def exam_submissions(assignment_id: int, request: Request):
     rows = store().list_exam_submissions(assignment_id)
     return {"ok": True, "submissions": [
         {"user_id": r["user_id"], "name": _user_name(r["user_id"]),
-         "score": r["score"], "status": r["status"], "submitted_at": r["submitted_at"],
+         "score": r["score"], "status": r["status"],
+         "started_at": r.get("started_at"), "submitted_at": r["submitted_at"],
+         "duration_seconds": int(max(0, (r.get("submitted_at") or 0) - (r.get("started_at") or 0)))
+         if r.get("submitted_at") and r.get("started_at") else 0,
          "answers": r.get("answers") or [], "details": r.get("details") or []}
         for r in rows]}
 

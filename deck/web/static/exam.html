@@ -71,6 +71,11 @@
       const total = paper.length;
       const percent = done ? Math.round((submission.score || 0) * 100) : 0;
       const answered = done ? total : answeredCount();
+      const usedSeconds = done && submission.started_at && submission.submitted_at
+        ? Math.max(0, Math.round(submission.submitted_at - submission.started_at)) : 0;
+      const usedText = usedSeconds ? `${Math.floor(usedSeconds / 60)} 分 ${usedSeconds % 60} 秒` : "";
+      const submittedText = done && submission.submitted_at
+        ? new Date(submission.submitted_at * 1000).toLocaleString() : "";
       let html = `<div class="exam-top"><div class="wrap">
         <div class="exam-head">
           <div>
@@ -80,7 +85,7 @@
               ${assignment.no_paste ? `<span class="exam-badge" style="background:#fff3cd;color:#8a5a00">禁止粘贴</span>` : ""}
             </div>
             <h1>${esc(assignment.title)}</h1>
-            <p class="muted" style="margin:0">${done ? `已交卷 · ${percent}%` : `已答 ${answered}/${total} 题`}
+            <p class="muted" style="margin:0">${done ? `已交卷 · ${percent}%${usedText ? ` · 用时 ${usedText}` : ""}` : `已答 ${answered}/${total} 题`}
             ${assignment.due_at ? ` · 截止 ${new Date(assignment.due_at * 1000).toLocaleString()}` : ""}</p>
           </div>
           <div style="text-align:right">
@@ -153,6 +158,7 @@
         html += `<div class="card"><h2>本次结果</h2>
           <p>${submission.status === "pending" ? "简答题待老师批改，当前为自动部分得分。" : "已批改完成。"}</p>
           <p class="muted">得分 ${percent}% · 正确 ${details.filter((d) => d.ok).length}/${total}</p>
+          <p class="muted">${usedText ? `答题用时 ${usedText}` : ""}${submittedText ? ` · 交卷时间 ${submittedText}` : ""}</p>
           <p><a class="btn" href="/class">返回我的课程</a></p></div>`;
       } else if (role !== "teacher") {
         html += `<div class="exam-actions"><div class="wrap">

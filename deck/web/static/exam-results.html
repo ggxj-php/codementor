@@ -32,6 +32,12 @@
     const examId = Number(location.pathname.split("/").pop().replace(/\D/g, ""));
     let paper = [], students = [], assignment = null;
 
+    function usedText(stu) {
+      const sec = Number(stu.duration_seconds || 0);
+      if (!sec) return "";
+      return `${Math.floor(sec / 60)} 分 ${sec % 60} 秒`;
+    }
+
     function answerHtml(q, answer) {
       if (!answer) return '<span class="muted">（未作答）</span>';
       if (q.type === "code") return `<pre style="white-space:pre-wrap;background:#f4f6fb;padding:8px;border-radius:8px">${esc(answer)}</pre>`;
@@ -71,6 +77,8 @@
             <h2 style="margin:0">${esc(stu.name)}</h2>
             <span class="chip">${stu.status === "pending" ? "待批改" : "已批改"}</span>
             <b>${Math.round((stu.score || 0) * 100)}%</b>
+            ${usedText(stu) ? `<span class="muted">用时 ${usedText(stu)}</span>` : ""}
+            ${stu.submitted_at ? `<span class="muted">交卷 ${new Date(stu.submitted_at * 1000).toLocaleString()}</span>` : ""}
             <button class="btn primary" data-save="${stu.user_id}">保存批改</button>
             <button class="btn" data-reset="${stu.user_id}" style="margin-left:8px">重置答卷</button>
           </div>
