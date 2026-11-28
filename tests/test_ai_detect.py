@@ -89,3 +89,16 @@ def test_generation_prompt_includes_scope():
                       llm=fake)
     assert "计算机组成原理" in seen["text"]
     assert "第一章 数据表示" in seen["text"]
+
+
+def test_code_generation_rejects_duplicate_hidden_tests():
+    import pytest
+
+    from deck.edu.agents import generate_code_question
+
+    payload = ('{"title":"t","stem":"s","starter_code":"x",'
+               '"sample_tests":[{"input":"1","expected":"1"}],'
+               '"hidden_tests":[{"input":"1","expected":"1"}],'
+               '"reference_solution":"print(1)","explanation":"","kp_tags":[]}')
+    with pytest.raises(RuntimeError):
+        generate_code_question("x", llm=lambda *a, **k: payload)

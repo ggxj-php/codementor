@@ -556,8 +556,14 @@ def admin_create_exercise(payload: ExerciseCreateRequest, request: Request):
         raise HTTPException(status_code=400, detail="题型只能是 choice/multi/fill/code/analysis")
     if not (payload.title or "").strip() or not (payload.stem or "").strip():
         raise HTTPException(status_code=400, detail="题目标题和题面不能为空")
-    if payload.type == "code" and not (payload.sample_tests or payload.hidden_tests):
-        raise HTTPException(status_code=400, detail="编程题至少给一组测试用例（测试点）")
+    if payload.type == "code":
+        samples = [t for t in (payload.sample_tests or []) if isinstance(t, dict)]
+        hidden = [t for t in (payload.hidden_tests or []) if isinstance(t, dict)]
+        if not hidden:
+            raise HTTPException(status_code=400, detail="编程题至少给一组隐藏测试点（学生不可见，用于判分）")
+        sample_inputs = {str(t.get("input") or "").strip() for t in samples}
+        if any(str(t.get("input") or "").strip() in sample_inputs for t in hidden):
+            raise HTTPException(status_code=400, detail="隐藏测试点不能和示例测试点重复")
     attachment = {}
     if payload.attachment_data:
         try:

@@ -297,3 +297,16 @@ def test_custom_input_debug_code(client):
     }).json()
     assert data["ok"] is True
     assert data["stdout"].strip() == "hello"
+
+
+def test_code_question_hidden_tests_not_duplicate_samples(client):
+    base = {"chapter_id": 1, "type": "code", "title": "题", "stem": "题面",
+            "sample_tests": [{"input": "1", "expected": "1"}]}
+    bad = client.post("/api/edu/admin/exercises", headers={"x-test-role": "teacher"},
+                      json={**base, "hidden_tests": [{"input": "1", "expected": "1"}]})
+    assert bad.status_code == 400
+    good = client.post("/api/edu/admin/exercises", headers={"x-test-role": "teacher"},
+                       json={**base, "hidden_tests": [
+                           {"input": "2", "expected": "2"},
+                           {"input": "3", "expected": "3"}]})
+    assert good.status_code == 200

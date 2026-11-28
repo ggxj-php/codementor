@@ -340,8 +340,32 @@ def generate_code_question(topic: str, difficulty: int = 2, mode: str = "origina
     for key in ("title", "stem", "starter_code", "reference_solution"):
         if not str(data.get(key) or "").strip():
             raise RuntimeError(f"AI 出题缺少字段：{key}")
-    if not data.get("sample_tests") or not data.get("hidden_tests"):
-        raise RuntimeError("AI 出题缺少测试用例")
+    def _clean_tests(items, limit=12):
+        cleaned, seen = [], set()
+        for item in items or []:
+            if not isinstance(item, dict):
+                continue
+            inp = str(item.get("input") or "")
+            exp = str(item.get("expected") or "")
+            key = inp.strip()
+            if key in seen:
+                continue
+            seen.add(key)
+            cleaned.append({"input": inp, "expected": exp})
+            if len(cleaned) >= limit:
+                break
+        return cleaned
+
+    samples = _clean_tests(data.get("sample_tests"), limit=3)
+    hidden = _clean_tests(data.get("hidden_tests"), limit=8)
+    if not samples:
+        raise RuntimeError("AI 出题缺少示例测试点")
+    sample_inputs = {str(t["input"]).strip() for t in samples}
+    hidden = [t for t in hidden if str(t["input"]).strip() not in sample_inputs]
+    if len(hidden) < 2:
+        raise RuntimeError("隐藏测试点太少或与示例重复，请重试")
+    data["sample_tests"] = samples
+    data["hidden_tests"] = hidden
     data.setdefault("kp_tags", [topic])
     data["difficulty"] = int(data.get("difficulty") or difficulty)
     return data
