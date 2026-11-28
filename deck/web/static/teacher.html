@@ -47,6 +47,11 @@
     </div>
 
     <div class="card">
+      <h2>华为云服务状态</h2>
+      <div id="cloud-status" class="muted">检查中…</div>
+    </div>
+
+    <div class="card">
       <h2>学生进度</h2>
       <div style="overflow-x:auto"><table id="students"><tbody></tbody></table></div>
     </div>
@@ -109,9 +114,25 @@
       }
       $("#heat tbody").innerHTML = html;
 
+      loadCloudStatus();
       $("#students tbody").innerHTML = "<tr><th>学生</th><th>提交</th><th>通过</th><th>完成题目</th><th>掌握度</th></tr>" +
         (students || []).map((s) => `<tr><td>${esc(s.name)}</td><td>${s.submissions}</td><td>${s.passed}</td>
           <td>${s.done}/${s.total}</td><td>${Math.round(s.mastery * 100)}%</td></tr>`).join("");
+    }
+
+    async function loadCloudStatus() {
+      try {
+        const data = await api("/api/edu/health");
+        const items = data.services || {};
+        const names = { model: "ModelArts Studio", db: "数据库", obs: "OBS", functiongraph: "FunctionGraph", lts: "LTS" };
+        $("#cloud-status").innerHTML = Object.entries(names).map(([key, label]) => {
+          const svc = items[key] || {};
+          const ok = svc.ok !== undefined ? svc.ok : svc.configured;
+          return `<span class="chip" style="${ok ? "" : "background:#ffe8e8;color:#b91c1c"}">${label} ${ok ? "ok" : "异常"}</span>`;
+        }).join(" ");
+      } catch (err) {
+        $("#cloud-status").textContent = "状态检查失败：" + err.message;
+      }
     }
 
     (async () => { try { await load(); } catch (err) { $("#class-meta").textContent = "加载失败：" + err.message; } })();

@@ -440,5 +440,6 @@ def health(request: Request):
             "functiongraph": {**cloud.functiongraph_health(),
                               "backend": config.EDU_JUDGE_BACKEND,
                               "configured": bool(config.EDU_JUDGE_FUNCTION_URN)},
+            "lts": cloud.lts_health(),
         },
     }

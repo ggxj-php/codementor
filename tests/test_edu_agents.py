@@ -43,3 +43,14 @@ def test_plan_uses_valid_exercise_ids():
     ids = {e["id"] for e in exercises}
     assert plan["next_exercises"]
     assert all(item["id"] in ids for item in plan["next_exercises"])
+
+
+def test_clean_llm_text_removes_tool_tags():
+    raw = '<tool_search>{"query":"树"}</tool_search>先想想：根节点有几个孩子？'
+    assert agents.clean_llm_text(raw) == "先想想：根节点有几个孩子？"
+
+
+def test_hint_falls_back_when_only_tool_tag():
+    data = agents.hint(CODE_EX, 1, llm=fake_llm('<tool_search>{"query":"树"}</tool_search>'))
+    assert "<tool_search>" not in data["hint"]
+    assert data["hint"]

@@ -59,10 +59,26 @@ def build_system_prompt(role: str, exercise: dict | None = None) -> str:
     return EDU_CORE_PROMPT + "\n" + ROLE_PROMPTS[role] + _exercise_block(exercise)
 
 
+_TOOL_TAG = re.compile(r"<\s*(tool_[a-zA-Z_]+|tool_call|tool_result)[^>]*>.*?<\s*/\s*\1\s*>", re.S)
+_TOOL_TAG_LOOSE = re.compile(r"<\s*/?\s*(tool_[a-zA-Z_]+|tool_call|tool_result)[^>]*>", re.I)
+
+
+def clean_llm_text(text: str) -> str:
+    """去掉模型误输出的工具标签（<tool_search>…</tool_search> 等）。
+
+    有些 MaaS 模型在没有给 tools 的纯文本调用里，会把工具协议当正文吐出来；
+    这些内容不能直接展示给学生。
+    """
+    text = _TOOL_TAG.sub("", text or "")
+    text = _TOOL_TAG_LOOSE.sub("", text)
+    text = re.sub(r"<\|.*?\|>", "", text, flags=re.S)
+    return text.strip()
+
+
 def _extract_json(text: str) -> dict | None:
     if not text:
         return None
-    text = text.strip()
+    text = clean_llm_text(text)
     text = re.sub(r"^```(?:json)?|```$", "", text, flags=re.M).strip()
     try:
         return json.loads(text)
@@ -143,8 +159,8 @@ def diagnose(exercise: dict, result: dict, attempt: dict | None = None, llm=None
     return {
         "verdict": data.get("verdict") or result.get("verdict") or "fail",
         "error_class": error_class,
-        "evidence": str(data.get("evidence") or "")[:500],
-        "fix_hint": str(data.get("fix_hint") or "")[:500],
+        "evidence": clean_llm_text(str(data.get("evidence") or ""))[:500],
+        "fix_hint": clean_llm_text(str(data.get("fix_hint") or ""))[:500],
         "kp_tags": data.get("kp_tags") or exercise.get("kp_tags") or [],
         "confidence": float(data.get("confidence") or 0.6),
     }
@@ -156,6 +172,7 @@ def hint(exercise: dict, level: int, attempt: dict | None = None, llm=None) -> d
         {"role": "system", "content": build_system_prompt("tutor", exercise)},
         {"role": "user", "content": (
             f"学生请求第 {level} 级提示。不要给完整答案；只给这一级提示。"
+            f"不要调用任何工具，不要输出 <tool_search>/<tool_call> 之类标签，直接给提示正文。"
             f"如果学生已有提交，可参考：{(attempt or {}).get('verdict', '')}。"
         )},
     ]
@@ -169,14 +186,15 @@ def hint(exercise: dict, level: int, attempt: dict | None = None, llm=None) -> d
             text = llm(messages, max_tokens=400)
     except Exception:                                  # noqa: BLE001
         text = ""
-    if not text.strip():
+    text = clean_llm_text(text)
+    if not text or len(text) < 2:
         fallback = {
             1: f"先想清楚「{exercise.get('title')}」的定义：它要求你按什么顺序处理哪些节点？",
             2: "把问题拆成最小单元：空树怎么处理？单节点怎么处理？再把左右子树当成同样的子问题。",
             3: "写出递归三要素：终止条件、当前层要做什么、返回值是什么；先写伪代码再落代码。",
         }
         text = fallback[level]
-    return {"hint": text.strip(), "level": level, "cites": []}
+    return {"hint": clean_llm_text(text), "level": level, "cites": []}
 
 
 def make_plan(mastery: list, attempts: list, exercises: list, llm=None) -> dict:

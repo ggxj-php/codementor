@@ -1,0 +1,9 @@
+[Unit]
+Description=每天同步 CodeMentor 数据到 OBS
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

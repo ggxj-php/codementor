@@ -1,0 +1,11 @@
+[Unit]
+Description=CodeMentor OBS 同步（讲义/架构图/评测/数据库备份）
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=codementor
+Group=codementor
+WorkingDirectory=/opt/codementor
+EnvironmentFile=/etc/codementor/env
+ExecStart=/opt/codementor/.venv/bin/python scripts/obs_sync.py
