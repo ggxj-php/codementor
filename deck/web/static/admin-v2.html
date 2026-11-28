@@ -64,6 +64,7 @@
       <div class="card">
         <h2>AI 出题（可检索知识库 / 改编 / 原创）</h2>
         <div class="form-grid">
+          <select id="ai-course"></select>
           <select id="ai-chapter"></select>
           <select id="ai-type">
             <option value="code">编程题（Python）</option>
@@ -87,6 +88,7 @@
       <div class="card">
         <h2>新建题目</h2>
         <div class="form-grid">
+          <select id="exercise-course"></select>
           <select id="exercise-chapter"></select>
           <select id="exercise-type">
             <option value="choice">单选题</option>
@@ -218,10 +220,7 @@
           }).join("")}
         </div>`).join("") || `<p class="muted">还没有课程</p>`;
       $("#chapter-course").innerHTML = content.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
-      const chapters = [];
-      content.forEach((c) => (c.chapters || []).forEach((ch) => chapters.push({ id: ch.id, title: `${c.name} / ${ch.title}` })));
-      $("#exercise-chapter").innerHTML = chapters.map((ch) => `<option value="${ch.id}">${esc(ch.title)}</option>`).join("");
-      $("#ai-chapter").innerHTML = chapters.map((ch) => `<option value="${ch.id}">${esc(ch.title)}</option>`).join("");
+      setupChapterPickers();
       tree.querySelectorAll("[data-expand]").forEach((btn) => {
         btn.onclick = () => {
           const id = Number(btn.dataset.expand);
@@ -253,6 +252,25 @@
         loadContent();
       } catch (err) { CME.toast(err.message); }
     };
+
+    function fillChapterPicker(courseSelect, chapterSelect) {
+      const courseId = Number(courseSelect.value);
+      const course = content.find((c) => Number(c.id) === courseId);
+      const chapters = (course && course.chapters) || [];
+      chapterSelect.innerHTML = chapters.length
+        ? chapters.map((ch) => `<option value="${ch.id}">${esc(ch.title)}</option>`).join("")
+        : `<option value="">该课程还没有章节，请先新建章节</option>`;
+    }
+
+    function setupChapterPickers() {
+      const courseOptions = content.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+      $("#exercise-course").innerHTML = courseOptions;
+      $("#ai-course").innerHTML = courseOptions;
+      fillChapterPicker($("#exercise-course"), $("#exercise-chapter"));
+      fillChapterPicker($("#ai-course"), $("#ai-chapter"));
+      $("#exercise-course").onchange = () => fillChapterPicker($("#exercise-course"), $("#exercise-chapter"));
+      $("#ai-course").onchange = () => fillChapterPicker($("#ai-course"), $("#ai-chapter"));
+    }
 
     async function loadClasses() {
       const data = await api("/api/edu/classes/mine");
