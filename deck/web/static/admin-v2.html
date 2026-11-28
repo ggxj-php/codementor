@@ -546,38 +546,49 @@
       if (!total) return CME.toast("每种题型至少设置 1 道");
       const topic = $("#ai-topic").value.trim() || "本章重点知识点";
       aiBatch = [];
+      const failures = [];
       let done = 0;
       const jobs = [];
       for (const [type, count] of Object.entries(counts)) {
         for (let i = 0; i < count; i++) jobs.push(type);
       }
-      $("#ai-preview").innerHTML = `批量生成中… 0/${total}（最多 3 道并行）`;
+      $("#ai-preview").innerHTML = `批量生成中… 0/${total}（最多 2 道并行，失败自动重试）`;
       let cursor = 0;
       const worker = async () => {
         while (cursor < jobs.length) {
           const type = jobs[cursor++];
-          const data = await api("/api/edu/admin/generate_question", { method: "POST", body: {
-            topic, type, chapter_id: chapterId,
-            difficulty: Number($("#ai-difficulty").value), mode: $("#ai-mode").value,
-          }});
-          const q = data.question;
-          q.type = type;
-          aiBatch.push(q);
+          let lastErr = "";
+          for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+              const data = await api("/api/edu/admin/generate_question", { method: "POST", body: {
+                topic, type, chapter_id: chapterId,
+                difficulty: Number($("#ai-difficulty").value), mode: $("#ai-mode").value,
+              }});
+              const q = data.question;
+              q.type = type;
+              aiBatch.push(q);
+              lastErr = "";
+              break;
+            } catch (err) {
+              lastErr = err.message;
+              await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+            }
+          }
+          if (lastErr) failures.push({ type, error: lastErr });
           done += 1;
           $("#ai-preview").innerHTML = `批量生成中… ${done}/${total}`;
         }
       };
-      try {
-        await Promise.all([worker(), worker(), worker()]);
-        renderAiBatch();
-      } catch (err) {
-        $("#ai-preview").innerHTML = `<span class="login-hint">${esc(err.message)}</span>`;
+      await Promise.all([worker(), worker()]);
+      if (aiBatch.length) renderAiBatch(failures);
+      else {
+        $("#ai-preview").innerHTML = `<span class="login-hint">AI 出题失败：${esc(failures[0]?.error || "没有返回结果")}</span>`;
       }
     };
 
-    function renderAiBatch() {
+    function renderAiBatch(failures = []) {
       if (!aiBatch.length) return;
-      $("#ai-preview").innerHTML = `<p><b>已生成 ${aiBatch.length} 道题</b>，确认后可一键保存到当前章节。</p>` +
+      $("#ai-preview").innerHTML = `<p><b>成功 ${aiBatch.length} 道</b>${failures.length ? `，失败 ${failures.length} 道（${failures.map((f) => AI_TYPES[f.type] || f.type).join("、")}），可再点一次批量生成补` : ""}</p>` +
         aiBatch.map((q, i) => `<div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0">
           <p style="margin:0"><span class="chip">${esc(AI_TYPES[q.type] || q.type)}</span> <b>${esc(q.title || "")}</b></p>
           <p class="muted" style="margin:4px 0 0">${esc((q.stem || "").slice(0, 140))}${(q.stem || "").length > 140 ? "…" : ""}</p>
