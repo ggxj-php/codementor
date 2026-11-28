@@ -73,3 +73,19 @@ def test_generate_non_code_question_with_fake_llm():
     assert question["type"] == "choice"
     assert question["answer"] == "B"
     assert len(question["options"]) == 4
+
+
+def test_generation_prompt_includes_scope():
+    from deck.edu.agents import generate_question
+
+    seen = {}
+
+    def fake(messages, **kwargs):
+        seen["text"] = messages[0]["content"]
+        return ('{"title":"t","stem":"s","options":["A. a","B. b"],'
+                '"answer":"A","explanation":"","kp_tags":["k"]}')
+
+    generate_question("主题", qtype="choice", scope="课程《计算机组成原理》/ 章节《第一章 数据表示》",
+                      llm=fake)
+    assert "计算机组成原理" in seen["text"]
+    assert "第一章 数据表示" in seen["text"]

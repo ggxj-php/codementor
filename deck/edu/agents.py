@@ -296,7 +296,7 @@ def deep_analyze(exercise: dict, attempt: dict, llm=None) -> dict:
 
 def generate_code_question(topic: str, difficulty: int = 2, mode: str = "original",
                            language: str = "python", kb_text: str = "",
-                           llm=None) -> dict:
+                           scope: str = "", llm=None) -> dict:
     """AI 出编程题：题干 + starter code + 样例/隐藏用例 + 参考解。
 
     返回结构由调用方再用判题沙箱验证参考解；这里只负责生成，不落库。
@@ -307,6 +307,7 @@ def generate_code_question(topic: str, difficulty: int = 2, mode: str = "origina
         "kb": "基于给定讲义/知识库内容出题",
     }.get(mode, "原创题")
     prompt = f"""你是计算机课程的出题老师。请出 1 道 {language} 编程题。
+出题范围（必须严格遵守，不要出到其他章节/课程的知识点）：{scope or "未指定，围绕主题"}
 要求：
 - 题型：code（标准输入/标准输出，学生写完整程序，不能只写函数）
 - 主题：{topic}
@@ -388,7 +389,8 @@ def grade_short_answer(question: str, reference: str, answer: str,
 
 
 def generate_question(topic: str, qtype: str = "choice", difficulty: int = 2,
-                      mode: str = "original", kb_text: str = "", llm=None) -> dict:
+                      mode: str = "original", kb_text: str = "", scope: str = "",
+                      llm=None) -> dict:
     """AI 出非编程题：单选/多选/填空/简答。"""
     qtype = qtype if qtype in ("choice", "multi", "fill", "analysis") else "choice"
     type_text = {
@@ -409,6 +411,7 @@ def generate_question(topic: str, qtype: str = "choice", difficulty: int = 2,
         "analysis": '"title": "...", "stem": "...", "answer": "参考答案/评分要点", "explanation": "...", "kp_tags": ["..."]',
     }[qtype]
     prompt = f"""你是计算机课程的出题老师。请出 1 道{type_text}。
+出题范围（必须严格遵守，不要出到其他章节/课程的知识点）：{scope or "未指定，围绕主题"}
 主题：{topic}
 难度：{difficulty}（1~3）
 形式：{mode_text}

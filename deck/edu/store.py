@@ -358,6 +358,16 @@ class EduStore:
                 "next_id": ids[index + 1] if index + 1 < len(ids) else None,
             }
 
+    def chapter_context(self, chapter_id: int) -> dict:
+        with self.conn() as conn:
+            row = conn.execute(
+                "SELECT ch.id, ch.title, ch.kp_tags, co.id AS course_id, co.name AS course_name,"
+                " co.description AS course_description FROM chapters ch "
+                "JOIN courses co ON co.id = ch.course_id WHERE ch.id = ?",
+                (chapter_id,),
+            ).fetchone()
+            return dict(row) if row else {}
+
     def chapter_of_exercise(self, exercise_id: int) -> dict:
         with self.conn() as conn:
             row = conn.execute(

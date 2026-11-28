@@ -140,6 +140,7 @@ class ChapterCreateRequest(BaseModel):
 
 class GenerateQuestionRequest(BaseModel):
     topic: str
+    chapter_id: int | None = None
     type: str = "code"
     difficulty: int = 2
     mode: str = "original"
@@ -453,11 +454,27 @@ def admin_generate_question(payload: GenerateQuestionRequest, request: Request):
     topic = (payload.topic or "").strip()
     if not topic:
         raise HTTPException(status_code=400, detail="先填一个出题主题")
+    chapter = store().chapter_context(payload.chapter_id) if payload.chapter_id else {}
+    kps = []
+    if chapter.get("kp_tags"):
+        try:
+            raw_kps = json.loads(chapter["kp_tags"])
+            kps = [str(x) for x in raw_kps if str(x).strip()]
+        except (TypeError, ValueError):
+            kps = []
+    scope = ""
+    if chapter:
+        scope = (f"课程《{chapter.get('course_name') or ''}》"
+                 f" / 章节《{chapter.get('title') or ''}》")
+        if kps:
+            scope += "；本章知识点：" + "、".join(kps)
     kb_text = ""
     try:
         from ..kb import search as kb_search
 
-        kb_text = kb_search(topic, top_k=2)
+        kb_query = " ".join([str(chapter.get("course_name") or ""),
+                             str(chapter.get("title") or ""), " ".join(kps), topic]).strip()
+        kb_text = kb_search(kb_query[:200], top_k=3)
     except Exception:                                # noqa: BLE001
         kb_text = ""
     qtype = payload.type if payload.type in ("code", "choice", "multi", "fill", "analysis") else "code"
@@ -467,7 +484,7 @@ def admin_generate_question(payload: GenerateQuestionRequest, request: Request):
             try:
                 data = agents.generate_question(
                     topic, qtype=qtype, difficulty=payload.difficulty, mode=payload.mode,
-                    kb_text=kb_text)
+                    kb_text=kb_text, scope=scope)
                 return {"ok": True, "question": data,
                         "validation": {"verdict": "pass", "type": qtype},
                         "kb_used": bool(kb_text)}
@@ -479,7 +496,7 @@ def admin_generate_question(payload: GenerateQuestionRequest, request: Request):
         try:
             data = agents.generate_code_question(
                 topic, difficulty=payload.difficulty, mode=payload.mode,
-                language=payload.language, kb_text=kb_text)
+                language=payload.language, kb_text=kb_text, scope=scope)
         except Exception as exc:                     # noqa: BLE001
             last_error = str(exc)
             continue

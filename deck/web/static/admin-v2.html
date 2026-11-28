@@ -389,7 +389,8 @@
       try {
         const qtype = $("#ai-type").value;
         const data = await api("/api/edu/admin/generate_question", { method: "POST", body: {
-          topic, type: qtype, difficulty: Number($("#ai-difficulty").value), mode: $("#ai-mode").value,
+          topic, type: qtype, chapter_id: Number($("#ai-chapter").value),
+          difficulty: Number($("#ai-difficulty").value), mode: $("#ai-mode").value,
         }, timeout: 0 });
         aiQuestion = data.question;
         const typeLabel = {choice:"单选",multi:"多选",fill:"填空",analysis:"简答",code:"编程"}[qtype] || qtype;
