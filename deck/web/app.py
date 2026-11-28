@@ -254,7 +254,7 @@ def home_page(request: Request):
 
 @app.get("/assistant")
 def assistant_page(request: Request):
-    return FileResponse(os.path.join(STATIC_DIR, "index.html"))
+    return FileResponse(os.path.join(STATIC_DIR, "assistant.html"))
 
 
 @app.get("/class")
@@ -787,19 +787,20 @@ def chat(req: ChatRequest, request: Request):
                 )
             except Exception:            # noqa: BLE001
                 pass                     # 落库失败别挡住这一轮
+            # AI 助教统一走教育域提示词（禁表情包、苏格拉底式、先查讲义），
+            # 不再使用基线的人设/表情包规则；老页面即使不带 edu_role 也按 tutor 处理。
             edu_prompt = None
-            if req.edu_role:
-                try:
-                    from ..edu import agents as edu_agents
-                    from ..edu.store import get_store as edu_store
+            try:
+                from ..edu import agents as edu_agents
+                from ..edu.store import get_store as edu_store
 
-                    exercise = None
-                    ctx = req.edu_context or {}
-                    if ctx.get("exercise_id"):
-                        exercise = edu_store().init().get_exercise(int(ctx["exercise_id"]))
-                    edu_prompt = edu_agents.build_system_prompt(req.edu_role, exercise)
-                except Exception:                # noqa: BLE001
-                    edu_prompt = None
+                exercise = None
+                ctx = req.edu_context or {}
+                if ctx.get("exercise_id"):
+                    exercise = edu_store().init().get_exercise(int(ctx["exercise_id"]))
+                edu_prompt = edu_agents.build_system_prompt(req.edu_role or "tutor", exercise)
+            except Exception:                    # noqa: BLE001
+                edu_prompt = None
             agent = DeckAgent(messages=history, cut_off=bool(sess["cut_off"]),
                               owner=owner_id, interactive=interactive,
                               system_prompt=edu_prompt)

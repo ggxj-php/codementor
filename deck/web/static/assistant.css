@@ -1,0 +1,95 @@
+/* AI 助教新版界面：和首页一致的白底 + 蓝色，不再用旧聊天页的花哨人设 */
+body {
+  margin: 0; height: 100vh; display: flex; flex-direction: column;
+  background: #f4f6fb; color: #1f2a37;
+  font-family: -apple-system, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+}
+.a-topbar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 10px 14px; background: #fff; border-bottom: 1px solid #e3e8f0;
+}
+.a-topbar .brand { font-weight: 700; font-size: 17px; }
+.a-topbar a { color: #2f6be6; text-decoration: none; padding: 4px 8px; border-radius: 8px; }
+.a-topbar a:hover { background: #eef3ff; }
+.a-topbar .spacer { flex: 1; }
+.a-topbar .name { color: #5b6b7a; font-size: 13px; }
+.a-topbar button {
+  border: 1px solid #e3e8f0; background: #fff; color: #1f2a37;
+  border-radius: 9px; padding: 6px 11px; cursor: pointer; font-size: 13px;
+}
+.a-topbar button:hover { background: #f2f6ff; }
+
+.a-main { flex: 1; display: flex; min-height: 0; }
+.a-history {
+  width: 240px; border-right: 1px solid #e3e8f0; background: #fff;
+  overflow-y: auto; padding: 10px; flex-shrink: 0;
+}
+.a-history h3 { font-size: 13px; color: #5b6b7a; margin: 4px 4px 8px; }
+.a-history .item {
+  padding: 8px; border-radius: 8px; cursor: pointer; font-size: 13px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #1f2a37;
+}
+.a-history .item:hover, .a-history .item.active { background: #eef3ff; }
+.a-history .empty { color: #8a97a6; font-size: 12px; padding: 6px; }
+
+.a-chat { flex: 1; overflow-y: auto; padding: 18px 14px 8px; }
+.a-inner { max-width: 860px; margin: 0 auto; }
+
+.welcome { text-align: center; padding: 40px 10px 20px; }
+.welcome h1 { font-size: 24px; margin: 8px 0; }
+.welcome p { color: #5b6b7a; }
+.suggest { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 16px; }
+.suggest button {
+  border: 1px solid #e3e8f0; background: #fff; color: #1f2a37;
+  border-radius: 999px; padding: 8px 14px; cursor: pointer; font-size: 13px;
+}
+.suggest button:hover { border-color: #b9cdfb; background: #f8fbff; }
+
+.msg { display: flex; gap: 8px; margin: 14px 0; }
+.msg .bubble {
+  max-width: 82%; padding: 10px 13px; border-radius: 14px;
+  line-height: 1.6; white-space: normal; word-break: break-word;
+}
+.msg.user { justify-content: flex-end; }
+.msg.user .bubble { background: #2f6be6; color: #fff; border-bottom-right-radius: 4px; }
+.msg.bot .bubble { background: #fff; border: 1px solid #e3e8f0; border-bottom-left-radius: 4px; }
+.msg.bot .bubble pre {
+  background: #0f172a; color: #e2e8f0; padding: 10px; border-radius: 8px;
+  overflow-x: auto; font-size: 12.5px;
+}
+.msg.bot .bubble code { background: #f1f5fb; padding: 1px 4px; border-radius: 4px; font-size: 12.5px; }
+.msg.bot .bubble pre code { background: transparent; padding: 0; }
+.msg .avatar {
+  width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; color: #fff; background: #2f6be6;
+}
+.msg.bot .avatar { background: #1f9d55; }
+.a-status { color: #5b6b7a; font-size: 12px; margin: 2px 0 0 36px; }
+.a-cite { color: #5b6b7a; font-size: 12px; margin: 6px 0 0; }
+.a-artifact { margin-top: 8px; }
+.a-artifact { max-width: 100%; border-radius: 8px; border: 1px solid #e3e8f0; background: #fff; }
+.a-error { color: #d64545; font-size: 13px; }
+
+.a-composer {
+  border-top: 1px solid #e3e8f0; background: #fff; padding: 10px 14px 14px;
+}
+.a-composer .row {
+  max-width: 860px; margin: 0 auto; display: flex; gap: 8px; align-items: flex-end;
+}
+.a-composer textarea {
+  flex: 1; resize: none; min-height: 46px; max-height: 160px;
+  border: 1px solid #e3e8f0; border-radius: 12px; padding: 12px;
+  font-size: 15px; line-height: 1.5; font-family: inherit;
+}
+.a-composer textarea:focus { outline: 2px solid #b9cdfb; border-color: #2f6be6; }
+.a-composer button {
+  border: none; background: #2f6be6; color: #fff; border-radius: 12px;
+  padding: 12px 20px; font-size: 15px; cursor: pointer;
+}
+.a-composer button:disabled { opacity: .5; cursor: not-allowed; }
+@media (max-width: 720px) {
+  .a-history { position: fixed; left: 0; top: 0; bottom: 0; z-index: 20; border-right: 1px solid #e3e8f0; }
+  .a-history[hidden] { display: none; }
+  .msg .bubble { max-width: 88%; }
+}

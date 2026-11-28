@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>码上学 · AI 助教</title>
+  <link rel="stylesheet" href="/static/assistant.css" />
+</head>
+<body>
+  <div class="a-topbar">
+    <span class="brand">码上学</span>
+    <a href="/">首页</a>
+    <a href="/study">学习中心</a>
+    <a href="/assistant">AI 助教</a>
+    <a href="/class">班级</a>
+    <a href="/teacher" id="nav-teacher" hidden>教师看板</a>
+    <span class="spacer"></span>
+    <span class="name" id="who"></span>
+    <button id="history-toggle">历史</button>
+    <button id="new-chat">新对话</button>
+  </div>
+
+  <div class="a-main">
+    <aside class="a-history" id="history" hidden>
+      <h3>最近对话</h3>
+      <div id="history-list"></div>
+    </aside>
+    <main class="a-chat" id="chat-scroll">
+      <div class="a-inner" id="chat-inner">
+        <div class="welcome" id="welcome">
+          <h1>我是你的计算机课 AI 助教</h1>
+          <p>讲题会先问思路、给分级提示、引用讲义；写代码会先跑样例再判断。</p>
+          <div class="suggest" id="suggest">
+            <button data-q="用一句话解释什么是二叉树">解释二叉树</button>
+            <button data-q="前序遍历和中序遍历的区别是什么？">遍历的区别</button>
+            <button data-q="帮我看看二叉搜索树合法性校验为什么容易写错">BST 易错点</button>
+            <button data-q="给我出一道二叉树深度相关的练习题">出一道练习题</button>
+          </div>
+        </div>
+        <div id="messages"></div>
+      </div>
+    </main>
+  </div>
+
+  <form class="a-composer" id="composer">
+    <div class="row">
+      <textarea id="input" rows="1" placeholder="说说你的思路，或者直接问问题…"></textarea>
+      <button id="send" type="submit">发送</button>
+    </div>
+  </form>
+
+  <script src="/static/edu.js"></script>
+  <script>
+    const { $, api, esc } = CME;
+    let me = null;
+    let sessionId = sessionStorage.getItem("cm_session") || "";
+    let sending = false;
+
+    function stripStickers(text) {
+      return String(text || "").replace(/\[\s*sticker\s*:\s*[a-zA-Z_]+\s*\]/gi, "");
+    }
+
+    function renderMD(text) {
+      text = stripStickers(text);
+      const parts = text.split(/```/);
+      let html = "";
+      parts.forEach((part, index) => {
+        if (index % 2 === 1) {
+          const body = part.replace(/^[a-zA-Z0-9_+-]*\n/, "");
+          html += `<pre><code>${esc(body)}</code></pre>`;
+        } else {
+          let chunk = esc(part);
+          chunk = chunk.replace(/`([^`]+)`/g, "<code>$1</code>");
+          chunk = chunk.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+          html += chunk.replace(/\n/g, "<br>");
+        }
+      });
+      return html;
+    }
+
+    function addMessage(role, text = "") {
+      const wrap = document.createElement("div");
+      wrap.className = "msg " + role;
+      wrap.innerHTML = `<div class="avatar">${role === "user" ? "我" : "AI"}</div>
+        <div class="bubble"></div>`;
+      wrap.querySelector(".bubble").innerHTML = role === "bot" ? renderMD(text) : esc(text);
+      $("#messages").appendChild(wrap);
+      scrollBottom();
+      return wrap;
+    }
+
+    function scrollBottom() {
+      const el = $("#chat-scroll");
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function hideWelcome() { $("#welcome").style.display = "none"; }
+
+    function renderHistory(items) {
+      const box = $("#history-list");
+      if (!items.length) { box.innerHTML = `<div class="empty">还没有对话</div>`; return; }
+      box.innerHTML = items.map((s) => `
+        <div class="item ${s.id === sessionId ? "active" : ""}" data-id="${s.id}" title="${esc(s.title || '')}">
+          ${esc(s.title || "新对话")}
+        </div>`).join("");
+      box.querySelectorAll("[data-id]").forEach((el) => {
+        el.onclick = () => { loadSession(el.dataset.id); $("#history").hidden = true; };
+      });
+    }
+
+    async function refreshHistory() {
+      try {
+        const data = await api("/api/sessions");
+        renderHistory(data.sessions || []);
+      } catch (e) { /* 忽略 */ }
+    }
+
+    async function loadSession(id) {
+      try {
+        const data = await api(`/api/sessions/${id}/messages`);
+        sessionId = id;
+        sessionStorage.setItem("cm_session", id);
+        $("#messages").innerHTML = "";
+        hideWelcome();
+        (data.history || []).forEach((m) => addMessage(m.role === "user" ? "user" : "bot", m.text));
+        scrollBottom();
+        refreshHistory();
+      } catch (err) {
+        CME.toast("加载对话失败：" + err.message);
+      }
+    }
+
+    function newChat() {
+      sessionId = "";
+      sessionStorage.removeItem("cm_session");
+      $("#messages").innerHTML = "";
+      $("#welcome").style.display = "";
+      refreshHistory();
+    }
+
+    async function ensureSession(firstText) {
+      if (sessionId) return sessionId;
+      const data = await api("/api/sessions", { method: "POST", body: { title: firstText.slice(0, 24) } });
+      sessionId = data.session.id;
+      sessionStorage.setItem("cm_session", sessionId);
+      return sessionId;
+    }
+
+    async function send(text) {
+      if (!text || sending) return;
+      sending = true;
+      $("#send").disabled = true;
+      hideWelcome();
+      addMessage("user", text);
+      const bot = addMessage("bot", "");
+      const bubble = bot.querySelector(".bubble");
+      const status = document.createElement("div");
+      status.className = "a-status";
+      status.textContent = "正在思考…";
+      bot.appendChild(status);
+
+      let buffer = "";
+      try {
+        const sid = await ensureSession(text);
+        const resp = await fetch("/api/chat", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ session_id: sid, message: text, edu_role: "tutor" }),
+        });
+        if (resp.status === 401) { location.href = "/login"; return; }
+        if (!resp.ok) {
+          const data = await resp.json().catch(() => ({}));
+          throw new Error(data.detail || `请求失败（${resp.status}）`);
+        }
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let raw = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          raw += decoder.decode(value, { stream: true });
+          const blocks = raw.split("\n\n");
+          raw = blocks.pop();
+          for (const block of blocks) {
+            for (const line of block.split("\n")) {
+              if (!line.startsWith("data: ")) continue;
+              let ev;
+              try { ev = JSON.parse(line.slice(6)); } catch (e) { continue; }
+              if (ev.type === "content") {
+                buffer += ev.text || "";
+                bubble.innerHTML = renderMD(buffer);
+                status.textContent = "";
+                scrollBottom();
+              } else if (ev.type === "thinking") {
+                status.textContent = "思考中…";
+              } else if (ev.type === "tool_start") {
+                const names = { search_knowledge: "检索讲义", draw_diagram: "画图" };
+                status.textContent = (names[ev.name] || "调用工具") + "…";
+              } else if (ev.type === "tool_end" && ev.name === "search_knowledge") {
+                const match = String(ev.result || "").match(/【([^】]+)】/);
+                if (match) {
+                  const cite = document.createElement("div");
+                  cite.className = "a-cite";
+                  cite.textContent = "出处：" + match[1];
+                  bot.appendChild(cite);
+                }
+                status.textContent = "";
+              } else if (ev.type === "artifact") {
+                const img = document.createElement("img");
+                img.src = `/api/artifact/${ev.id}/svg`;
+                img.alt = ev.title || "示意图";
+                img.className = "a-artifact";
+                bot.appendChild(img);
+              } else if (ev.type === "error") {
+                const err = document.createElement("div");
+                err.className = "a-error";
+                err.textContent = "出错了：" + (ev.message || "");
+                bot.appendChild(err);
+              } else if (ev.type === "done") {
+                status.textContent = "";
+              }
+            }
+          }
+        }
+        if (!buffer.trim()) bubble.innerHTML = "<span class='a-error'>没有拿到回答，请再试一次。</span>";
+      } catch (err) {
+        bubble.innerHTML = `<span class="a-error">请求失败：${esc(err.message)}</span>`;
+      } finally {
+        status.remove();
+        sending = false;
+        $("#send").disabled = false;
+        refreshHistory();
+      }
+    }
+
+    $("#composer").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const text = $("#input").value.trim();
+      if (!text) return;
+      $("#input").value = "";
+      $("#input").style.height = "auto";
+      send(text);
+    });
+    $("#input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        $("#composer").requestSubmit();
+      }
+    });
+    $("#input").addEventListener("input", () => {
+      const el = $("#input");
+      el.style.height = "auto";
+      el.style.height = Math.min(160, el.scrollHeight) + "px";
+    });
+    $("#new-chat").onclick = newChat;
+    $("#history-toggle").onclick = () => { $("#history").hidden = !$("#history").hidden; };
+    $("#suggest").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-q]");
+      if (!btn) return;
+      $("#input").value = btn.dataset.q;
+      $("#composer").requestSubmit();
+    });
+
+    (async () => {
+      try {
+        const data = await api("/api/auth/me");
+        me = data.user;
+        $("#who").textContent = me.name;
+        if (me.is_admin) $("#nav-teacher").hidden = false;
+        await refreshHistory();
+        if (sessionId) await loadSession(sessionId);
+      } catch (err) {
+        location.href = "/login";
+      }
+    })();
+  </script>
+</body>
+</html>
