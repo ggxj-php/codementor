@@ -97,3 +97,8 @@ body {
   .a-history[hidden] { display: none; }
   .msg .bubble { max-width: 88%; }
 }
+
+/* 等待回复时不要先画一个空白气泡 */
+.msg .bubble:empty { display: none; }
+.a-status { margin: 0 0 0 4px !important; align-self: center; white-space: nowrap; }
+.a-status:empty { display: none; }
