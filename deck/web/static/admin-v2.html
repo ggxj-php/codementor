@@ -32,7 +32,7 @@
     <div class="admin-tabs">
       <button data-tab="overview" class="active">概览</button>
       <button data-tab="content">课程内容</button>
-      <button data-tab="classes">班级</button>
+      <button data-tab="classes">课程</button>
       <button data-tab="users">用户</button>
       <button data-tab="services">云服务</button>
     </div>
@@ -63,6 +63,22 @@
         </div>
       </div>
       <div class="card">
+        <h2>AI 出编程题（可检索知识库 / 改编 / 原创）</h2>
+        <div class="form-grid">
+          <select id="ai-chapter"></select>
+          <input id="ai-topic" placeholder="出题主题，如 二叉树层序遍历、栈的应用" />
+          <select id="ai-difficulty"><option value="1">简单</option><option value="2" selected>中等</option><option value="3">较难</option></select>
+          <select id="ai-mode">
+            <option value="original">原创题</option>
+            <option value="adapted">改编经典题（不逐字复制）</option>
+            <option value="kb">基于知识库/讲义</option>
+          </select>
+          <button class="btn primary span2" id="ai-generate">生成编程题（AI + 沙箱验参考解）</button>
+        </div>
+        <div id="ai-preview" class="muted" style="margin-top:10px"></div>
+      </div>
+
+      <div class="card">
         <h2>新建题目</h2>
         <div class="form-grid">
           <select id="exercise-chapter"></select>
@@ -76,7 +92,10 @@
           <input id="exercise-kps" placeholder="知识点标签，逗号分隔" />
           <textarea id="exercise-stem" placeholder="题面（Markdown）"></textarea>
           <input id="exercise-options" placeholder="选择题选项，用 | 分隔，如 A.1|B.2|C.3|D.4" class="span2" />
-          <input id="exercise-answer" placeholder="标准答案（选择题填 A；填空题填答案）" class="span2" />
+          <input id="exercise-answer" placeholder="标准答案（选择题填 A；填空题填答案；编程题可留空）" class="span2" />
+          <textarea id="exercise-tests" placeholder='编程题测试点 JSON（可留空给选择题）：{"sample_tests":[{"input":"1 2","expected":"2"}],"hidden_tests":[{"input":"","expected":""}]}'></textarea>
+          <input id="exercise-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,application/pdf" class="span2" />
+          <p id="exercise-file-tip" class="muted span2" style="margin:0">可上传题目图片/附件（≤5MB，图片会显示在题面上）</p>
           <button class="btn primary span2" id="exercise-create">创建题目</button>
         </div>
         <p class="muted">编程题的隐藏用例需要在数据库/后续题库工具里补；这里先支持选择题、填空题、综合题。</p>
@@ -84,7 +103,7 @@
     </section>
 
     <section class="admin-panel" id="panel-classes">
-      <div class="card"><h2>我的班级</h2><div id="class-list" class="muted">加载中…</div></div>
+      <div class="card"><h2>我的课程</h2><div id="class-list" class="muted">加载中…</div></div>
     </section>
 
     <section class="admin-panel" id="panel-users">
@@ -160,6 +179,7 @@
       tree.innerHTML = content.map((c) => `
         <div style="margin:10px 0">
           <b>${esc(c.name)}</b> <span class="muted">课程 #${c.id}</span>
+          ${c.invite_code ? `<span class="chip">课程码 ${esc(c.invite_code)}</span>` : `<button class="btn" data-open="${c.id}" style="padding:3px 8px;font-size:12px">开课</button>`}
           ${(c.chapters || []).map((ch) => `
             <div style="margin:6px 0 6px 16px">
               <span>${esc(ch.title)}</span> <span class="muted">章节 #${ch.id}</span>
@@ -170,6 +190,16 @@
       const chapters = [];
       content.forEach((c) => (c.chapters || []).forEach((ch) => chapters.push({ id: ch.id, title: `${c.name} / ${ch.title}` })));
       $("#exercise-chapter").innerHTML = chapters.map((ch) => `<option value="${ch.id}">${esc(ch.title)}</option>`).join("");
+      $("#ai-chapter").innerHTML = chapters.map((ch) => `<option value="${ch.id}">${esc(ch.title)}</option>`).join("");
+      tree.querySelectorAll("[data-open]").forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            await api(`/api/edu/admin/courses/${btn.dataset.open}/open`, { method: "POST", body: {} });
+            CME.toast("已开课，生成课程码");
+            loadContent();
+          } catch (err) { CME.toast(err.message); }
+        };
+      });
     }
 
     async function loadClasses() {
@@ -215,11 +245,31 @@
         loadContent(); CME.toast("章节已创建");
       } catch (err) { CME.toast(err.message); }
     };
+    let exerciseAttachment = null;
+    $("#exercise-file").onchange = () => {
+      const file = $("#exercise-file").files[0];
+      exerciseAttachment = null;
+      if (!file) return;
+      if (file.size > 5 * 1024 * 1024) return CME.toast("附件不能超过 5MB");
+      const reader = new FileReader();
+      reader.onload = () => {
+        exerciseAttachment = { data: reader.result, name: file.name };
+        $("#exercise-file-tip").textContent = "已选择：" + file.name;
+      };
+      reader.readAsDataURL(file);
+    };
+
     $("#exercise-create").onclick = async () => {
       const type = $("#exercise-type").value;
       const options = type === "choice"
         ? $("#exercise-options").value.split("|").map((s) => s.trim()).filter(Boolean) : [];
       try {
+        let tests = {};
+        const testsRaw = $("#exercise-tests").value.trim();
+        if (testsRaw) {
+          try { tests = JSON.parse(testsRaw); }
+          catch (err) { return CME.toast("测试点 JSON 格式不对"); }
+        }
         await api("/api/edu/admin/exercises", { method: "POST", body: {
           chapter_id: Number($("#exercise-chapter").value),
           type,
@@ -228,11 +278,59 @@
           options,
           answer: $("#exercise-answer").value.trim(),
           kp_tags: $("#exercise-kps").value.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
+          sample_tests: tests.sample_tests || [],
+          hidden_tests: tests.hidden_tests || [],
+          language: "python",
+          attachment_data: exerciseAttachment ? exerciseAttachment.data : "",
+          attachment_name: exerciseAttachment ? exerciseAttachment.name : "",
         }});
         $("#exercise-title").value = ""; $("#exercise-stem").value = ""; $("#exercise-answer").value = "";
+        exerciseAttachment = null; $("#exercise-file").value = ""; $("#exercise-file-tip").textContent = "可上传题目图片/附件（≤5MB）";
         loadContent(); CME.toast("题目已创建");
       } catch (err) { CME.toast(err.message); }
     };
+
+    let aiQuestion = null;
+    $("#ai-generate").onclick = async () => {
+      const topic = $("#ai-topic").value.trim();
+      if (!topic) return CME.toast("先填出题主题");
+      $("#ai-preview").innerHTML = "AI 正在出题并跑沙箱验参考解，约 20~60 秒…";
+      aiQuestion = null;
+      try {
+        const data = await api("/api/edu/admin/generate_question", { method: "POST", body: {
+          topic, difficulty: Number($("#ai-difficulty").value), mode: $("#ai-mode").value,
+        }, timeout: 0 });
+        aiQuestion = data.question;
+        $("#ai-preview").innerHTML = `<b>${esc(aiQuestion.title)}</b>
+          <p class="muted">${esc(aiQuestion.stem).replace(/\n/g, "<br>")}</p>
+          <p class="muted">样例 ${ (aiQuestion.sample_tests || []).length } 组 · 隐藏 ${ (aiQuestion.hidden_tests || []).length } 组 · 参考解已通过沙箱</p>
+          <button class="btn primary" id="ai-save">保存到当前章节</button>`;
+        $("#ai-save").onclick = saveAiQuestion;
+      } catch (err) {
+        $("#ai-preview").innerHTML = `<span class="login-hint">出题失败：${esc(err.message)}</span>`;
+      }
+    };
+
+    async function saveAiQuestion() {
+      if (!aiQuestion) return;
+      try {
+        await api("/api/edu/admin/exercises", { method: "POST", body: {
+          chapter_id: Number($("#ai-chapter").value),
+          type: "code",
+          title: aiQuestion.title,
+          stem: aiQuestion.stem,
+          starter_code: aiQuestion.starter_code,
+          explanation: aiQuestion.explanation,
+          kp_tags: aiQuestion.kp_tags,
+          difficulty: aiQuestion.difficulty,
+          sample_tests: aiQuestion.sample_tests,
+          hidden_tests: aiQuestion.hidden_tests,
+        }});
+        CME.toast("编程题已保存，可在发布作业时勾选");
+        aiQuestion = null;
+        loadContent();
+      } catch (err) { CME.toast(err.message); }
+    }
 
     (async () => {
       try {

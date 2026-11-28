@@ -30,7 +30,11 @@ CREATE TABLE IF NOT EXISTS exercises (
     explanation  TEXT,
     difficulty   INTEGER DEFAULT 2,
     kp_tags      TEXT,
-    source_ref   TEXT
+    source_ref   TEXT,
+    attachment_url  TEXT,
+    attachment_name TEXT,
+    attachment_type TEXT,
+    language     TEXT DEFAULT 'python'
 );
 
 CREATE TABLE IF NOT EXISTS exercise_tests (
@@ -100,7 +104,38 @@ CREATE TABLE IF NOT EXISTS assignments (
     exercise_ids TEXT NOT NULL,
     due_at       REAL,
     created_by   INTEGER,
-    created_at   REAL NOT NULL
+    created_at   REAL NOT NULL,
+    description  TEXT,
+    questions    TEXT,
+    kind         TEXT DEFAULT 'homework',
+    duration_minutes INTEGER DEFAULT 0,
+    start_at     REAL,
+    status       TEXT DEFAULT 'published',
+    ai_grade     INTEGER DEFAULT 0,
+    ai_strictness INTEGER DEFAULT 3
+);
+
+CREATE TABLE IF NOT EXISTS exam_submissions (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    assignment_id INTEGER NOT NULL,
+    user_id       INTEGER NOT NULL,
+    started_at    REAL,
+    submitted_at  REAL,
+    answers       TEXT,
+    details       TEXT,
+    score         REAL,
+    status        TEXT DEFAULT 'doing',
+    UNIQUE(assignment_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS assignment_answers (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    assignment_id INTEGER NOT NULL,
+    user_id       INTEGER NOT NULL,
+    answers       TEXT,
+    score         REAL,
+    created_at    REAL,
+    UNIQUE(assignment_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS idx_assignments_class ON assignments(class_id);
 

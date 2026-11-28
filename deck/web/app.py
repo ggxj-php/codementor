@@ -267,6 +267,21 @@ def class_page(request: Request):
     return FileResponse(os.path.join(STATIC_DIR, "class.html"))
 
 
+@app.get("/exam-results/{assignment_id}")
+def exam_results_page(assignment_id: int, request: Request):
+    return FileResponse(os.path.join(STATIC_DIR, "exam-results.html"))
+
+
+@app.get("/exam/{assignment_id}")
+def exam_page(assignment_id: int, request: Request):
+    return FileResponse(os.path.join(STATIC_DIR, "exam.html"))
+
+
+@app.get("/assignment/{assignment_id}")
+def assignment_page(assignment_id: int, request: Request):
+    return FileResponse(os.path.join(STATIC_DIR, "assignment.html"))
+
+
 @app.get("/study")
 def study_page(request: Request):
     return FileResponse(os.path.join(STATIC_DIR, "study.html"))

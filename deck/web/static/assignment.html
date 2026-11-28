@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>码上学 · 作业</title>
+  <link rel="stylesheet" href="/static/edu.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']] },
+      svg: { fontCache: 'global' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] },
+      startup: { typeset: false },
+    };
+  </script>
+  <script defer src="/static/vendor/mathjax/tex-svg.js"></script>
+</head>
+<body>
+  <div class="topbar">
+    <span class="brand">码上学</span>
+    <a class="nav-link" href="/">首页</a>
+    <a class="nav-link" href="/study">学习中心</a>
+    <a class="nav-link" href="/class">我的课程</a>
+    <span class="spacer"></span>
+    <span class="muted" id="who"></span>
+  </div>
+
+  <div class="wrap" id="page">
+    <div class="card"><p class="muted">加载中…</p></div>
+  </div>
+
+  <script src="/static/edu.js"></script>
+  <script>
+    const { $, api, esc } = CME;
+    const assignmentId = Number(location.pathname.split("/").pop());
+
+    function render(assignment, myAnswer) {
+      const questions = assignment.questions || [];
+      const saved = myAnswer && myAnswer.answers ? myAnswer.answers : [];
+      const answered = myAnswer && typeof myAnswer.score === "number";
+      let html = `<div class="card">
+        <h1>${esc(assignment.title)}</h1>
+        ${assignment.description ? `<p class="muted" style="white-space:pre-wrap">${esc(assignment.description)}</p>` : ""}
+        <p class="muted">${questions.length} 道自定义题${assignment.exercise_ids.length ? ` · ${assignment.exercise_ids.length} 道题库题` : ""}</p>
+        ${answered ? `<p class="tag-pass">已提交 · 得分 ${Math.round((myAnswer.score || 0) * 100)}%</p>` : ""}
+      </div>`;
+
+      html += questions.map((q, index) => {
+        const value = saved[index] || "";
+        let input;
+        if (q.type === "choice") {
+          input = (q.options || []).map((opt, i) => {
+            const letter = String.fromCharCode(65 + i);
+            const checked = String(value).toUpperCase() === letter ? "checked" : "";
+            return `<label style="display:block;margin:6px 0"><input type="radio" name="q${index}" value="${letter}" ${checked} ${answered ? "disabled" : ""} /> ${esc(opt)}</label>`;
+          }).join("");
+        } else {
+          input = `<input id="q${index}" value="${esc(value)}" ${answered ? "disabled" : ""} style="width:100%;padding:10px;border:1px solid var(--line);border-radius:9px" />`;
+        }
+        const result = answered && myAnswer.results ? myAnswer.results[index] : null;
+        return `<div class="card">
+          <p class="muted">第 ${index + 1} 题</p>
+          <h3>${esc(q.stem)}</h3>
+          ${input}
+          ${result ? `<p class="${result.ok ? "tag-pass" : "tag-fail"}">${result.ok ? "正确" : "错误"}</p>` : ""}
+        </div>`;
+      }).join("");
+
+      if (!answered) {
+        html += `<div class="card"><button class="btn primary" id="submit-assignment">提交作业</button></div>`;
+      }
+      $("#page").innerHTML = html;
+      CME.typeset($("#page"));
+      if (!answered) $("#submit-assignment").onclick = submit;
+    }
+
+    async function submit() {
+      const questions = window.__questions || [];
+      const answers = questions.map((q, index) => {
+        if (q.type === "choice") {
+          return document.querySelector(`input[name="q${index}"]:checked`)?.value || "";
+        }
+        return $(`#q${index}`)?.value || "";
+      });
+      try {
+        const data = await api(`/api/edu/assignments/${assignmentId}/submit`, {
+          method: "POST", body: { answers },
+        });
+        CME.toast(`提交成功，得分 ${Math.round(data.score * 100)}%`);
+        await load();
+      } catch (err) {
+        CME.toast(err.message);
+      }
+    }
+
+    async function load() {
+      try {
+        const data = await api(`/api/edu/assignments/${assignmentId}`);
+        window.__questions = data.assignment.questions || [];
+        const me = await api("/api/auth/me", { noRedirect: true });
+        $("#who").textContent = me.user.name;
+        render(data.assignment, data.my_answer);
+      } catch (err) {
+        $("#page").innerHTML = `<div class="card">作业加载失败：${esc(err.message)}
+          <p><a class="btn" href="/class">返回我的课程</a></p></div>`;
+      }
+    }
+    load();
+  </script>
+</body>
+</html>

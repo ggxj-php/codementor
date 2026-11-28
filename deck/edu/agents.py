@@ -292,3 +292,96 @@ def deep_analyze(exercise: dict, attempt: dict, llm=None) -> dict:
             + "\n\n## 下一步练习\n同知识点再做 1~2 道题，先写伪代码再落代码，提交前用样例自测。"
         )
     return {"analysis": text}
+
+
+def generate_code_question(topic: str, difficulty: int = 2, mode: str = "original",
+                           language: str = "python", kb_text: str = "",
+                           llm=None) -> dict:
+    """AI 出编程题：题干 + starter code + 样例/隐藏用例 + 参考解。
+
+    返回结构由调用方再用判题沙箱验证参考解；这里只负责生成，不落库。
+    """
+    mode_text = {
+        "original": "原创题",
+        "adapted": "改编经典题（可以借鉴思路，但题面、数据和用例必须重写，不能逐字复制）",
+        "kb": "基于给定讲义/知识库内容出题",
+    }.get(mode, "原创题")
+    prompt = f"""你是计算机课程的出题老师。请出 1 道 {language} 编程题。
+要求：
+- 题型：code（标准输入/标准输出，学生写完整程序，不能只写函数）
+- 主题：{topic}
+- 难度：{difficulty}（1~3）
+- 形式：{mode_text}
+- 必须给出 1~2 个 sample_tests 和 3~5 个 hidden_tests，输入输出都是字符串；隐藏用例要覆盖边界。
+- 必须给出 reference_solution（完整可运行的 Python 程序），它必须能通过所有用例。
+- 题面要写清楚输入格式、输出格式、样例。
+- 不要调用工具；不要输出 <tool_call>/<tool_search> 等标签。
+- 只输出一个 JSON 对象，不要 Markdown 代码围栏，不要额外解释。字段：
+{{"title": "...", "stem": "...", "starter_code": "...", "sample_tests": [{{"input": "...", "expected": "..."}}], "hidden_tests": [{{"input": "...", "expected": "..."}}], "reference_solution": "...", "explanation": "...", "kp_tags": ["..."]}}
+"""
+    if kb_text:
+        prompt += "\n可参考的讲义内容（只作为出题素材，不要整段照抄）：\n" + kb_text[:2500]
+    raw = ""
+    try:
+        if llm is None:
+            from ..llm import complete
+
+            raw = complete([{"role": "user", "content": prompt}], max_tokens=8000)
+        else:
+            raw = llm([{"role": "user", "content": prompt}], max_tokens=8000)
+    except Exception:                                # noqa: BLE001
+        raw = ""
+    text = clean_llm_text(raw)
+    data = _extract_json(text)
+    if not data:
+        raise RuntimeError("AI 没有返回合法 JSON，请重试")
+    for key in ("title", "stem", "starter_code", "reference_solution"):
+        if not str(data.get(key) or "").strip():
+            raise RuntimeError(f"AI 出题缺少字段：{key}")
+    if not data.get("sample_tests") or not data.get("hidden_tests"):
+        raise RuntimeError("AI 出题缺少测试用例")
+    data.setdefault("kp_tags", [topic])
+    data["difficulty"] = int(data.get("difficulty") or difficulty)
+    return data
+
+
+def grade_short_answer(question: str, reference: str, answer: str,
+                       strictness: int = 3, llm=None) -> dict:
+    """AI 判简答题。strictness 1=宽松 3=标准 5=严格。"""
+    strictness = max(1, min(5, int(strictness or 3)))
+    prompt = (
+        f"你是计算机课程老师，批改一道简答题。评分严格程度：{strictness}/5"
+        f"（1 很宽松：意思大致对就给分；3 标准；5 很严格：概念、术语、关键点都要对）。\n"
+        f"题目：{question}\n参考答案：{reference or '（老师没有给参考答案，按题意判断）'}\n"
+        f"学生答案：{answer or '（空）'}\n"
+        "只输出 JSON：{\"score\": 0到1之间的小数, \"feedback\": \"一句中文评语\"}。"
+        "不要输出 Markdown、不要调用工具。"
+    )
+    raw = ""
+    try:
+        if llm is None:
+            from ..llm import complete
+
+            raw = complete([{"role": "user", "content": prompt}], max_tokens=1200)
+        else:
+            raw = llm([{"role": "user", "content": prompt}], max_tokens=1200)
+    except Exception:                                # noqa: BLE001
+        raw = ""
+    data = _extract_json(clean_llm_text(raw))
+    if data and "score" in data:
+        try:
+            score = max(0.0, min(1.0, float(data["score"])))
+        except (TypeError, ValueError):
+            score = 0.0
+        return {"score": round(score, 3), "feedback": str(data.get("feedback") or "")[:300],
+                "ai": True}
+    # 兜底：按关键词重合度给一个保守分，不判 0 也不判满分
+    text = (answer or "").strip()
+    if not text:
+        return {"score": 0.0, "feedback": "没有作答", "ai": False}
+    ref_chars = {c for c in (reference or "") if c.strip()}
+    hit = sum(1 for c in set(text) if c in ref_chars) if ref_chars else 0
+    ratio = hit / max(1, len(ref_chars))
+    score = round(min(0.8, 0.2 + ratio * 0.6), 2)
+    return {"score": score, "feedback": "AI 评分不可用，按关键词重合度给的参考分，建议老师复核",
+            "ai": False}

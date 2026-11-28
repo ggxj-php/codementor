@@ -4,7 +4,7 @@ import time
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from . import agents, cloud, config, judge, mastery
+from . import agents, attachments, cloud, config, judge, mastery
 from .store import EduStore, get_store
 
 router = APIRouter(prefix="/api/edu")
@@ -95,6 +95,30 @@ class AssignmentCreateRequest(BaseModel):
     exercise_ids: list[int] = []
     due_at: float | None = None
     description: str = ""
+    questions: list[dict] = []
+    kind: str = "homework"
+    duration_minutes: int = 0
+    start_at: float | None = None
+    ai_grade: bool = False
+    ai_strictness: int = 3
+
+
+class ExamSubmitRequest(BaseModel):
+    answers: list[str] = []
+
+
+class ManualGradeItem(BaseModel):
+    index: int
+    score: float
+    feedback: str = ""
+
+
+class ManualGradeRequest(BaseModel):
+    grades: list[ManualGradeItem] = []
+
+
+class AssignmentSubmitRequest(BaseModel):
+    answers: list[str] = []
 
 
 class CourseCreateRequest(BaseModel):
@@ -108,6 +132,13 @@ class ChapterCreateRequest(BaseModel):
     title: str
     order_no: int = 0
     kp_tags: list[str] = []
+
+
+class GenerateQuestionRequest(BaseModel):
+    topic: str
+    difficulty: int = 2
+    mode: str = "original"
+    language: str = "python"
 
 
 class ExerciseCreateRequest(BaseModel):
@@ -124,6 +155,9 @@ class ExerciseCreateRequest(BaseModel):
     source_ref: str = ""
     sample_tests: list[dict] = []
     hidden_tests: list[dict] = []
+    attachment_data: str = ""
+    attachment_name: str = ""
+    language: str = "python"
 
 
 @router.get("/courses")
@@ -353,12 +387,38 @@ def admin_content(request: Request):
 
 @router.post("/admin/courses")
 def admin_create_course(payload: CourseCreateRequest, request: Request):
-    _teacher(request)
+    user = _teacher(request)
     name = (payload.name or "").strip()
     if not name:
         raise HTTPException(status_code=400, detail="课程名不能为空")
-    return {"ok": True, "course": store().create_course(
-        name, payload.description, payload.kb_prefix)}
+    course = store().create_course(name, payload.description, payload.kb_prefix)
+    # 每门课自动开一个「选课单元」：学生用课程码加入，课程之间学生互相独立
+    cls = store().create_class(name, course["id"], user["id"],
+                               term="", description=payload.description)
+    store().enroll(cls["id"], user["id"], "teacher", user["name"])
+    course["class_id"] = cls["id"]
+    course["invite_code"] = cls["invite_code"]
+    return {"ok": True, "course": course}
+
+
+@router.post("/admin/courses/{course_id}/open")
+def admin_open_course(course_id: int, request: Request):
+    user = _teacher(request)
+    courses = {c["id"]: c for c in store().admin_content()}
+    course = courses.get(course_id)
+    if not course:
+        raise HTTPException(status_code=404, detail="课程不存在")
+    cls = None
+    with store().conn() as conn:
+        row = conn.execute("SELECT * FROM classes WHERE course_id = ? ORDER BY id LIMIT 1",
+                           (course_id,)).fetchone()
+        if row:
+            cls = dict(row)
+    if not cls:
+        cls = store().create_class(course["name"], course_id, user["id"],
+                                   description=course.get("description") or "")
+        store().enroll(cls["id"], user["id"], "teacher", user["name"])
+    return {"ok": True, "class": cls}
 
 
 @router.post("/admin/chapters")
@@ -370,6 +430,39 @@ def admin_create_chapter(payload: ChapterCreateRequest, request: Request):
         payload.course_id, payload.title.strip(), payload.order_no, payload.kp_tags)}
 
 
+@router.post("/admin/generate_question")
+def admin_generate_question(payload: GenerateQuestionRequest, request: Request):
+    _teacher(request)
+    topic = (payload.topic or "").strip()
+    if not topic:
+        raise HTTPException(status_code=400, detail="先填一个出题主题")
+    kb_text = ""
+    try:
+        from ..kb import search as kb_search
+
+        kb_text = kb_search(topic, top_k=2)
+    except Exception:                                # noqa: BLE001
+        kb_text = ""
+    last_error = ""
+    for attempt in range(2):
+        try:
+            data = agents.generate_code_question(
+                topic, difficulty=payload.difficulty, mode=payload.mode,
+                language=payload.language, kb_text=kb_text)
+        except Exception as exc:                     # noqa: BLE001
+            last_error = str(exc)
+            continue
+        tests = list(data.get("sample_tests") or []) + list(data.get("hidden_tests") or [])
+        result = judge.judge_code(0, data.get("reference_solution") or "", tests)
+        if result.verdict == "pass":
+            return {"ok": True, "question": data,
+                    "validation": {"verdict": "pass", "passed": result.passed,
+                                   "total": result.total, "backend": result.backend},
+                    "kb_used": bool(kb_text)}
+        last_error = f"参考解没通过沙箱：{result.passed}/{result.total}，{result.stderr[:200]}"
+    raise HTTPException(status_code=502, detail=f"AI 出题失败：{last_error}")
+
+
 @router.post("/admin/exercises")
 def admin_create_exercise(payload: ExerciseCreateRequest, request: Request):
     _teacher(request)
@@ -377,13 +470,25 @@ def admin_create_exercise(payload: ExerciseCreateRequest, request: Request):
         raise HTTPException(status_code=400, detail="题型只能是 choice/fill/code/analysis")
     if not (payload.title or "").strip() or not (payload.stem or "").strip():
         raise HTTPException(status_code=400, detail="题目标题和题面不能为空")
+    if payload.type == "code" and not (payload.sample_tests or payload.hidden_tests):
+        raise HTTPException(status_code=400, detail="编程题至少给一组测试用例（测试点）")
+    attachment = {}
+    if payload.attachment_data:
+        try:
+            attachment = attachments.save_attachment(payload.attachment_data, payload.attachment_name)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"ok": True, "exercise": store().create_exercise(
         payload.chapter_id, payload.type, payload.title.strip(), payload.stem,
         options=payload.options, answer=payload.answer,
         starter_code=payload.starter_code, explanation=payload.explanation,
         difficulty=payload.difficulty, kp_tags=payload.kp_tags,
         source_ref=payload.source_ref, sample_tests=payload.sample_tests,
-        hidden_tests=payload.hidden_tests)}
+        hidden_tests=payload.hidden_tests,
+        attachment_url=attachment.get("url", ""),
+        attachment_name=attachment.get("name", ""),
+        attachment_type=attachment.get("type", ""),
+        language=payload.language or "python")}
 
 
 @router.delete("/admin/exercises/{exercise_id}")
@@ -460,12 +565,250 @@ def create_assignment(class_id: int, payload: AssignmentCreateRequest, request: 
     if role != "teacher":
         raise HTTPException(status_code=403, detail="只有教师可以发布作业")
     title = (payload.title or "").strip() or "未命名作业"
-    if not payload.exercise_ids and not (payload.description or "").strip():
-        raise HTTPException(status_code=400, detail="至少选一道题，或写一段作业说明")
+    if not payload.exercise_ids and not (payload.description or "").strip() and not payload.questions:
+        raise HTTPException(status_code=400, detail="至少选一道题、写作业说明，或出一道自定义题")
+    kind = payload.kind if payload.kind in ("homework", "exam") else "homework"
     item = store().create_assignment(class_id, title, payload.exercise_ids,
                                      due_at=payload.due_at, created_by=user["id"],
-                                     description=(payload.description or "").strip())
+                                     description=(payload.description or "").strip(),
+                                     questions=payload.questions, kind=kind,
+                                     duration_minutes=payload.duration_minutes,
+                                     start_at=payload.start_at,
+                                     ai_grade=payload.ai_grade,
+                                     ai_strictness=payload.ai_strictness)
     return {"ok": True, "assignment": item}
+
+
+def _exam_paper(assignment: dict) -> list:
+    paper = []
+    for exercise_id in assignment.get("exercise_ids") or []:
+        exercise = store().get_exercise(int(exercise_id))
+        if not exercise:
+            continue
+        paper.append({
+            "kind": "exercise", "id": exercise["id"], "type": exercise["type"],
+            "title": exercise["title"], "stem": exercise["stem"],
+            "options": exercise.get("options") or [],
+            "starter_code": exercise.get("starter_code") or "",
+            "difficulty": exercise.get("difficulty"),
+            "attachment_url": exercise.get("attachment_url") or "",
+            "attachment_name": exercise.get("attachment_name") or "",
+            "attachment_type": exercise.get("attachment_type") or "",
+            "language": exercise.get("language") or "python",
+        })
+    for index, question in enumerate(assignment.get("questions") or []):
+        paper.append({
+            "kind": "custom", "id": f"q{index}", "type": question.get("type") or "fill",
+            "title": "", "stem": question.get("stem") or "",
+            "options": question.get("options") or [], "starter_code": "",
+        })
+    return paper
+
+
+@router.get("/exams/{assignment_id}")
+def exam_paper(assignment_id: int, request: Request):
+    user = _user(request)
+    assignment = store().get_assignment(assignment_id)
+    if not assignment:
+        raise HTTPException(status_code=404, detail="作业/考试不存在")
+    _, _, role = _class_access(assignment["class_id"], request)
+    submission = store().get_exam_submission(assignment_id, user["id"])
+    now = time.time()
+    if assignment.get("due_at") and now > float(assignment["due_at"]):
+        if not submission:
+            raise HTTPException(status_code=400, detail="已过截止时间")
+    return {
+        "ok": True,
+        "assignment": {k: assignment.get(k) for k in (
+            "id", "title", "description", "kind", "due_at", "duration_minutes", "start_at",
+            "class_id", "ai_grade", "ai_strictness")},
+        "questions": _exam_paper(assignment),
+        "submission": submission,
+        "server_time": now,
+        "my_role": role,
+    }
+
+
+@router.post("/exams/{assignment_id}/start")
+def exam_start(assignment_id: int, request: Request):
+    user = _user(request)
+    assignment = store().get_assignment(assignment_id)
+    if not assignment:
+        raise HTTPException(status_code=404, detail="作业/考试不存在")
+    _class_access(assignment["class_id"], request)
+    now = time.time()
+    if assignment.get("due_at") and now > float(assignment["due_at"]):
+        raise HTTPException(status_code=400, detail="已过截止时间")
+    submission = store().start_exam(assignment_id, user["id"])
+    return {"ok": True, "started_at": submission["started_at"],
+            "duration_minutes": assignment.get("duration_minutes") or 0,
+            "submission": submission}
+
+
+@router.post("/exams/{assignment_id}/submit")
+def exam_submit(assignment_id: int, payload: ExamSubmitRequest, request: Request):
+    user = _user(request)
+    assignment = store().get_assignment(assignment_id)
+    if not assignment:
+        raise HTTPException(status_code=404, detail="作业/考试不存在")
+    _class_access(assignment["class_id"], request)
+    submission = store().get_exam_submission(assignment_id, user["id"]) or store().start_exam(
+        assignment_id, user["id"])
+    now = time.time()
+    if assignment.get("due_at") and now > float(assignment["due_at"]):
+        raise HTTPException(status_code=400, detail="已过截止时间")
+    duration = int(assignment.get("duration_minutes") or 0)
+    if duration and submission.get("started_at") and now > float(submission["started_at"]) + duration * 60:
+        raise HTTPException(status_code=400, detail="考试时间已到")
+    paper = _exam_paper(assignment)
+    answers = list(payload.answers or [])
+    results = []
+    pending = False
+    total_score = 0.0
+    for index, question in enumerate(paper):
+        got = (answers[index] if index < len(answers) else "")
+        item = {"index": index, "question_type": question["type"],
+                "score": 0.0, "ok": False, "feedback": "", "pending": False}
+        if question["kind"] == "custom":
+            custom = (assignment.get("questions") or [])[int(str(question["id"])[1:])]
+            expected = str(custom.get("answer") or "").strip()
+            if question["type"] in ("analysis", "short"):
+                if assignment.get("ai_grade"):
+                    graded = agents.grade_short_answer(
+                        question.get("stem") or "", expected, got,
+                        strictness=assignment.get("ai_strictness") or 3)
+                    item.update({"score": graded["score"], "ok": graded["score"] >= 0.6,
+                                 "feedback": graded["feedback"], "ai": True})
+                else:
+                    item["pending"] = True
+                    pending = True
+            elif question["type"] == "choice":
+                item["ok"] = got.strip().upper()[:1] == expected.upper()[:1] and bool(got.strip())
+                item["score"] = 1.0 if item["ok"] else 0.0
+            else:
+                item["ok"] = got.strip().lower() == expected.lower() and bool(got.strip())
+                item["score"] = 1.0 if item["ok"] else 0.0
+        else:
+            exercise = store().get_exercise(int(question["id"]), include_answer=True)
+            if question["type"] == "code":
+                tests = store().get_tests(int(question["id"]), sample=False) or store().get_tests(
+                    int(question["id"]), sample=True)
+                judged = judge.judge_code(int(question["id"]), got or "", tests) if tests else None
+                item["ok"] = bool(judged and judged.verdict == "pass")
+                item["score"] = 1.0 if item["ok"] else 0.0
+            elif question["type"] == "analysis":
+                if assignment.get("ai_grade"):
+                    graded = agents.grade_short_answer(
+                        exercise.get("stem") or "",
+                        exercise.get("answer") or exercise.get("explanation") or "",
+                        got, strictness=assignment.get("ai_strictness") or 3)
+                    item.update({"score": graded["score"], "ok": graded["score"] >= 0.6,
+                                 "feedback": graded["feedback"], "ai": True})
+                else:
+                    item["pending"] = True
+                    pending = True
+            elif question["type"] == "choice":
+                item["ok"] = got.strip().upper()[:1] == str(exercise.get("answer") or "").upper()[:1] and bool(got.strip())
+                item["score"] = 1.0 if item["ok"] else 0.0
+            else:
+                item["ok"] = got.strip().lower() == str(exercise.get("answer") or "").strip().lower() and bool(got.strip())
+                item["score"] = 1.0 if item["ok"] else 0.0
+        total_score += float(item["score"])
+        results.append(item)
+    score = round(total_score / len(paper), 3) if paper else 0.0
+    status = "pending" if pending else "submitted"
+    store().submit_exam(assignment_id, user["id"], answers, score,
+                        details=results, status=status)
+    store().record_event(user["id"], "exam_submit", {"assignment_id": assignment_id, "score": score})
+    return {"ok": True, "score": score,
+            "correct": sum(1 for r in results if r["ok"]),
+            "total": len(paper), "results": results, "status": status}
+
+
+@router.get("/exams/{assignment_id}/submissions")
+def exam_submissions(assignment_id: int, request: Request):
+    _user(request)
+    assignment = store().get_assignment(assignment_id)
+    if not assignment:
+        raise HTTPException(status_code=404, detail="作业/考试不存在")
+    _, _, role = _class_access(assignment["class_id"], request)
+    if role != "teacher":
+        raise HTTPException(status_code=403, detail="只有教师可以看成绩")
+    rows = store().list_exam_submissions(assignment_id)
+    return {"ok": True, "submissions": [
+        {"user_id": r["user_id"], "name": _user_name(r["user_id"]),
+         "score": r["score"], "status": r["status"], "submitted_at": r["submitted_at"],
+         "answers": r.get("answers") or [], "details": r.get("details") or []}
+        for r in rows]}
+
+
+@router.post("/exams/{assignment_id}/grade/{student_id}")
+def exam_manual_grade(assignment_id: int, student_id: int,
+                      payload: ManualGradeRequest, request: Request):
+    _user(request)
+    assignment = store().get_assignment(assignment_id)
+    if not assignment:
+        raise HTTPException(status_code=404, detail="作业/考试不存在")
+    _, _, role = _class_access(assignment["class_id"], request)
+    if role != "teacher":
+        raise HTTPException(status_code=403, detail="只有教师可以批改")
+    submission = store().get_exam_submission(assignment_id, student_id)
+    if not submission:
+        raise HTTPException(status_code=404, detail="学生还没有提交")
+    details = submission.get("details") or []
+    by_index = {item["index"]: item for item in details}
+    for grade in payload.grades:
+        item = by_index.get(grade.index)
+        if not item:
+            continue
+        item["score"] = max(0.0, min(1.0, float(grade.score)))
+        item["feedback"] = grade.feedback
+        item["pending"] = False
+        item["ok"] = item["score"] >= 0.6
+        item["manual"] = True
+    score = round(sum(float(i.get("score") or 0) for i in details) / len(details), 3) if details else 0.0
+    status = "pending" if any(i.get("pending") for i in details) else "graded"
+    store().update_exam_grading(assignment_id, student_id, details, score, status)
+    return {"ok": True, "score": score, "status": status}
+
+
+@router.get("/assignments/{assignment_id}")
+def assignment_detail(assignment_id: int, request: Request):
+    user = _user(request)
+    assignment = store().get_assignment(assignment_id)
+    if not assignment:
+        raise HTTPException(status_code=404, detail="作业不存在")
+    _, _, role = _class_access(assignment["class_id"], request)
+    answer = store().get_assignment_answer(assignment_id, user["id"])
+    return {"ok": True, "assignment": assignment, "my_answer": answer, "my_role": role}
+
+
+@router.post("/assignments/{assignment_id}/submit")
+def assignment_submit(assignment_id: int, payload: AssignmentSubmitRequest, request: Request):
+    user = _user(request)
+    assignment = store().get_assignment(assignment_id)
+    if not assignment:
+        raise HTTPException(status_code=404, detail="作业不存在")
+    _class_access(assignment["class_id"], request)
+    questions = assignment.get("questions") or []
+    if not questions:
+        raise HTTPException(status_code=400, detail="这份作业没有自定义题目")
+    answers = list(payload.answers or [])
+    results, correct = [], 0
+    for index, question in enumerate(questions):
+        got = (answers[index] if index < len(answers) else "").strip()
+        expected = str(question.get("answer") or "").strip()
+        if question.get("type") == "choice":
+            ok = got.upper()[:1] == expected.upper()[:1] and bool(got)
+        else:
+            ok = got.lower() == expected.lower() and bool(got)
+        correct += 1 if ok else 0
+        results.append({"index": index, "ok": ok})
+    score = round(correct / len(questions), 3)
+    store().submit_assignment_answers(assignment_id, user["id"], answers, score)
+    store().record_event(user["id"], "assignment_submit", {
+        "assignment_id": assignment_id, "score": score})
+    return {"ok": True, "score": score, "correct": correct, "total": len(questions), "results": results}
 
 
 @router.delete("/classes/{class_id}/assignments/{assignment_id}")

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>码上学 · 我的班级</title>
+  <title>码上学 · 我的课程</title>
   <link rel="stylesheet" href="/static/edu.css" />
 </head>
 <body>
@@ -20,8 +20,8 @@
 
   <div class="wrap">
     <div class="card" id="join-card" hidden>
-      <h2>加入班级</h2>
-      <p class="muted">输入老师给的班级码，加入后就能看到作业和班级进度。</p>
+      <h2>加入课程</h2>
+      <p class="muted">输入老师给的课程码，加入后就能看到作业和班级进度。</p>
       <div style="display:flex;gap:8px">
         <input id="join-code" placeholder="例如 CM2026" style="flex:1;padding:10px;border:1px solid var(--line);border-radius:9px" />
         <button class="btn primary" id="join-btn">加入</button>
@@ -29,16 +29,13 @@
     </div>
 
     <div class="card" id="create-card" hidden>
-      <h2>创建班级</h2>
-      <div class="row">
-        <div class="col"><input id="class-name" placeholder="班级名称，如 计科 2024-1" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:9px" /></div>
-        <div class="col"><input id="class-term" placeholder="学期，如 2026-2027" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:9px" /></div>
-      </div>
-      <p><button class="btn primary" id="create-btn" style="margin-top:8px">创建班级</button></p>
+      <h2>创建课程</h2>
+      <p class="muted">老师创建课程、出题、发作业在管理后台完成；每门课有独立课程码，学生用课程码加入。</p>
+      <p><a class="btn primary" href="/admin">去管理后台创建课程</a></p>
     </div>
 
     <div class="card">
-      <h2>我的班级</h2>
+      <h2>我的课程</h2>
       <div id="class-list" class="muted">加载中…</div>
     </div>
 
@@ -60,13 +57,13 @@
       if (!classes.length) {
         box.innerHTML = me.is_admin
           ? "还没有班级，先在上面创建一个。"
-          : "还没有加入班级，用班级码加入。";
+          : "还没有加入课程，用课程码加入。";
         return;
       }
       box.innerHTML = classes.map((c) => `
         <div class="exercise" style="cursor:pointer" data-id="${c.id}">
           <span class="idx">${c.my_role === "teacher" ? "师" : "生"}</span>
-          <span><b>${esc(c.name)}</b><br><span class="muted">${esc(c.teacher_name || "")} · ${c.student_count} 人${c.my_role === "teacher" ? ` · 班级码 ${esc(c.invite_code)}` : ""}</span></span>
+          <span><b>${esc(c.name)}</b><br><span class="muted">${esc(c.teacher_name || "")} · ${c.student_count} 人${c.my_role === "teacher" ? ` · 课程码 ${esc(c.invite_code)}` : ""}</span></span>
           <span class="status">${selectedId === c.id ? "当前" : "查看"}</span>
         </div>`).join("");
       box.querySelectorAll("[data-id]").forEach((el) => {
@@ -86,9 +83,9 @@
             <h2 style="margin:0">${esc(cls.name)}</h2>
             <span class="chip">${esc(cls.teacher_name || "")}</span>
             <span class="chip">${cls.student_count} 名学生</span>
-            ${isTeacher ? `<span class="chip">班级码 ${esc(cls.invite_code)}</span>` : ""}
+            ${isTeacher ? `<span class="chip">课程码 ${esc(cls.invite_code)}</span>` : ""}
           </div>
-          ${isTeacher ? `<p class="muted">把班级码发给学生，他们注册后加入即可。</p>` : ""}
+          ${isTeacher ? `<p class="muted">把课程码发给学生，他们注册后加入即可。</p>` : ""}
         </div>`;
 
       if (isTeacher) {
@@ -102,8 +99,24 @@
 
         html += `<div class="card"><h2>发布作业</h2>
           <input id="asg-title" placeholder="作业标题，如 第 3 章 树与二叉树练习" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:9px;margin-bottom:8px" />
+          <div class="row" style="margin-bottom:8px">
+            <div class="col"><select id="asg-kind" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:9px">
+              <option value="homework">作业</option><option value="exam">考试</option>
+            </select></div>
+            <div class="col"><input id="asg-due" type="datetime-local" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:9px" /></div>
+            <div class="col"><input id="asg-duration" type="number" min="0" placeholder="限时（分钟，0=不限）" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:9px" /></div>
+          </div>
+          <div class="row" style="margin-bottom:8px;align-items:center">
+            <label class="muted"><input type="checkbox" id="asg-ai" /> AI 判简答题</label>
+            <select id="asg-strictness" style="padding:8px;border:1px solid var(--line);border-radius:9px">
+              <option value="1">宽松</option><option value="3" selected>标准</option><option value="5">严格</option>
+            </select>
+            <span class="muted">关闭则简答题等老师手动批改</span>
+          </div>
           <textarea id="asg-desc" placeholder="作业说明（可选）：想发点新内容、阅读材料、讨论题，写在这里" style="width:100%;min-height:70px;padding:9px;border:1px solid var(--line);border-radius:9px;margin-bottom:8px"></textarea>
           <div id="asg-exercises" class="muted">加载题目中…</div>
+          <div id="custom-questions" style="margin-top:8px"></div>
+          <p><button class="btn" id="add-question" type="button">＋ 自定义题目</button></p>
           <p><button class="btn primary" id="asg-create">发布作业</button></p></div>`;
       }
 
@@ -120,6 +133,7 @@
         });
         await renderAssignmentForm(cls);
         $("#asg-create").onclick = createAssignment;
+        $("#add-question").onclick = addQuestionBlock;
       }
       renderAssignments(cls.assignments || [], isTeacher);
     }
@@ -133,12 +147,46 @@
       </div>`;
     }
 
+    function addQuestionBlock() {
+      const wrap = document.createElement("div");
+      wrap.className = "q-block";
+      wrap.style.cssText = "border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px";
+      wrap.innerHTML = `
+        <input placeholder="题目（如：进程有几种基本状态？）" class="q-stem" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px" />
+        <select class="q-type" style="padding:8px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px">
+          <option value="choice">选择题</option><option value="fill">填空题</option><option value="analysis">简答题</option>
+        </select>
+        <input placeholder="选项（选择题用 | 分隔，如 A.1|B.2|C.3|D.4）" class="q-options" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px" />
+        <input placeholder="标准答案（选择题填 A）" class="q-answer" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px" />`;
+      $("#custom-questions").appendChild(wrap);
+    }
+
+    function collectQuestions() {
+      return Array.from(document.querySelectorAll("#custom-questions .q-block")).map((block) => {
+        const type = block.querySelector(".q-type").value;
+        const optionsRaw = block.querySelector(".q-options").value.trim();
+        return {
+          type,
+          stem: block.querySelector(".q-stem").value.trim(),
+          options: type === "choice" ? optionsRaw.split("|").map((x) => x.trim()).filter(Boolean) : [],
+          answer: block.querySelector(".q-answer").value.trim(),
+        };
+      }).filter((q) => q.stem && q.answer);
+    }
+
     async function createAssignment() {
       const ids = Array.from(document.querySelectorAll("#asg-exercises input:checked")).map((el) => Number(el.value));
+      const questions = collectQuestions();
       try {
+        const dueRaw = $("#asg-due").value;
         await api(`/api/edu/classes/${selectedId}/assignments`, { method: "POST", body: {
-          title: $("#asg-title").value.trim() || "第 3 章练习", exercise_ids: ids,
-          description: $("#asg-desc").value.trim(),
+          title: $("#asg-title").value.trim() || "自定义作业", exercise_ids: ids,
+          description: $("#asg-desc").value.trim(), questions,
+          kind: $("#asg-kind").value,
+          due_at: dueRaw ? new Date(dueRaw).getTime() / 1000 : null,
+          duration_minutes: Number($("#asg-duration").value) || 0,
+          ai_grade: $("#asg-ai").checked,
+          ai_strictness: Number($("#asg-strictness").value),
         }});
         toast("作业已发布"); loadDetail();
       } catch (err) { toast(err.message); }
@@ -150,14 +198,24 @@
       box.innerHTML = items.map((a) => `
         <div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px">
           <b>${esc(a.title)}</b>
-          <span class="muted">· ${a.total} 题</span>
+          <span class="chip">${a.kind === "exam" ? "考试" : "作业"}</span>
+          <span class="muted">· ${a.total} 道题库题${a.question_count ? ` + ${a.question_count} 道自定义题` : ""}
+          ${a.due_at ? ` · 截止 ${new Date(a.due_at * 1000).toLocaleString()}` : ""}
+          ${a.duration_minutes ? ` · 限时 ${a.duration_minutes} 分钟` : ""}
+          ${a.ai_grade ? ` · AI判简答（${a.ai_strictness >= 4 ? "严格" : a.ai_strictness <= 2 ? "宽松" : "标准"}）` : ""}</span>
           ${a.description ? `<div class="muted" style="margin-top:6px;white-space:pre-wrap">${esc(a.description)}</div>` : ""}
           ${isTeacher
             ? `<span class="chip">完成 ${a.completed_students}/${a.student_count}</span>
+               ${a.question_count ? `<span class="chip">已交 ${a.answered_students || 0}</span>` : ""}
                <button class="btn" data-withdraw="${a.id}" style="padding:4px 9px;font-size:12px;margin-left:6px">撤回</button>`
             : `<div class="progress" style="margin-top:6px"><i style="width:${Math.round((a.percent || 0) * 100)}%"></i></div>
-               <span class="muted">进度 ${a.passed}/${a.total}</span>`}
+               <span class="muted">进度 ${a.passed}/${a.total}</span>
+               ${a.question_count ? `<a class="btn" style="padding:4px 9px;font-size:12px;margin-left:6px" href="/assignment/${a.id}">去作答</a>` : ""}`}
           <div class="muted" style="margin-top:6px">${(a.exercises || []).map((e) => `#${e.id} ${esc(e.title)}`).join(" · ")}</div>
+          <p style="margin:6px 0 0">
+            <a class="btn" style="padding:4px 9px;font-size:12px" href="/exam/${a.id}">${isTeacher ? "查看试卷" : "去作答"}</a>
+            ${isTeacher ? `<a class="btn" style="padding:4px 9px;font-size:12px" href="/exam-results/${a.id}">成绩 / 答卷</a>` : ""}
+          </p>
         </div>`).join("");
       if (isTeacher) {
         box.querySelectorAll("[data-withdraw]").forEach((btn) => {
@@ -193,7 +251,7 @@
         $("#create-btn").onclick = async () => {
           try {
             const name = $("#class-name").value.trim();
-            if (!name) return toast("先填班级名称");
+            if (!name) return toast("先填课程名称");
             await api("/api/edu/classes", { method: "POST", body: { name, term: $("#class-term").value.trim() } });
             toast("班级已创建"); location.reload();
           } catch (err) { toast(err.message); }

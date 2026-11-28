@@ -5,6 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>码上学 · 练习</title>
   <link rel="stylesheet" href="/static/edu.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']] },
+      svg: { fontCache: 'global' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] },
+      startup: { typeset: false },
+    };
+  </script>
+  <script defer src="/static/vendor/mathjax/tex-svg.js"></script>
 </head>
 <body>
   <div class="topbar">
@@ -25,6 +34,7 @@
           <h1 id="ex-title">题目</h1>
           <div id="ex-kps"></div>
           <pre id="ex-stem" style="white-space:pre-wrap;font-family:inherit;margin:10px 0 6px"></pre>
+          <div id="ex-attachment" style="margin:8px 0"></div>
           <details id="ex-samples" class="muted"><summary>样例</summary><pre id="sample-body" style="white-space:pre-wrap"></pre></details>
         </div>
 
@@ -80,7 +90,7 @@
       $("#modal-body").innerHTML = "生成中…（大约 5~15 秒）";
       $("#modal").style.display = "flex";
       api(`/api/edu/attempts/${attemptId}/analysis`, { method: "POST", body: {} })
-        .then((data) => { $("#modal-body").innerHTML = CME.md(data.analysis || ""); })
+        .then((data) => { $("#modal-body").innerHTML = CME.md(data.analysis || ""); CME.typeset($("#modal-body")); })
         .catch((err) => { $("#modal-body").innerHTML = `<span class="login-hint">解析失败：${esc(err.message)}</span>`; });
     }
     $("#modal-close").onclick = () => { $("#modal").style.display = "none"; };
@@ -93,10 +103,19 @@
 
     function renderExercise() {
       const typeName = { choice: "选择题", fill: "填空题", code: "编程题", analysis: "综合题" }[exercise.type] || exercise.type;
-      $("#ex-meta").textContent = `第 ${exercise.id} 题 · ${typeName} · 难度 ${exercise.difficulty || "-"} · 出处 ${exercise.source_ref || ""}`;
+      const lang = exercise.type === "code" ? ` · Python` : "";
+      $("#ex-meta").textContent = `第 ${exercise.id} 题 · ${typeName}${lang} · 难度 ${exercise.difficulty || "-"} · 出处 ${exercise.source_ref || ""}`;
       $("#ex-title").textContent = exercise.title;
       $("#ex-kps").innerHTML = (exercise.kp_tags || []).map((k) => `<span class="chip">${esc(k)}</span>`).join("");
       $("#ex-stem").textContent = exercise.stem || "";
+      const attach = $("#ex-attachment");
+      if (exercise.attachment_url) {
+        attach.innerHTML = exercise.attachment_type === "image"
+          ? `<img src="${exercise.attachment_url}" alt="${esc(exercise.attachment_name || "题目图片")}" style="max-width:100%;border-radius:10px;border:1px solid var(--line)" />`
+          : `<a class="btn" href="${exercise.attachment_url}" target="_blank" rel="noopener">打开附件：${esc(exercise.attachment_name || "附件")}</a>`;
+      } else {
+        attach.innerHTML = "";
+      }
       const samples = exercise.sample_tests || [];
       $("#ex-samples").style.display = samples.length ? "" : "none";
       $("#sample-body").textContent = samples.map((s, i) =>
@@ -191,7 +210,8 @@
       $("#hint-box").innerHTML = `<div class="hint">提示 ${level} 生成中…</div>`;
       try {
         const data = await api("/api/edu/hint", { method: "POST", body: { exercise_id: exercise.id, level, attempt_id: lastAttemptId } });
-        $("#hint-box").innerHTML = `<div class="hint"><b>提示 ${level}</b><br>${esc(data.hint)}</div>`;
+        $("#hint-box").innerHTML = `<div class="hint"><b>提示 ${level}</b><br>${CME.md(data.hint)}</div>`;
+        CME.typeset($("#hint-box"));
       } catch (err) {
         $("#hint-box").innerHTML = `<div class="hint">提示获取失败：${esc(err.message)}</div>`;
       }
@@ -252,10 +272,10 @@
         renderExercise();
       } catch (err) {
         const hint = err.status === 403
-          ? "你还没有加入这门课的班级。请先去 <a href='/class'>班级页</a> 输入班级码加入。"
+          ? "你还没有加入这门课的班级。请先去 <a href='/class'>课程页</a> 输入课程码加入。"
           : esc(err.message);
         document.body.innerHTML = `<div class="wrap"><div class="card">${hint}
-          <p><a class="btn primary" href="/class">去加入班级</a>
+          <p><a class="btn primary" href="/class">去加入课程</a>
           <a class="btn" href="/study">返回学习中心</a></p></div></div>`;
         return;
       }

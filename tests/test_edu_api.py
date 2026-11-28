@@ -153,3 +153,85 @@ def test_admin_content_creation(client):
     assert exercise["id"]
     assert client.get("/api/edu/admin/content", headers={"x-test-role": "teacher"}).json()["courses"]
     assert client.get("/api/edu/admin/content", headers={"x-test-role": "student"}).status_code == 403
+
+
+def test_custom_assignment_questions(client):
+    created = client.post("/api/edu/classes", headers={"x-test-role": "teacher"},
+                          json={"name": "自定义题班"}).json()["class"]
+    cid = created["id"]
+    client.post("/api/edu/classes/join", json={"code": created["invite_code"]})
+    resp = client.post(f"/api/edu/classes/{cid}/assignments",
+                       headers={"x-test-role": "teacher"},
+                       json={"title": "自定义作业", "exercise_ids": [], "questions": [
+                           {"type": "choice", "stem": "1+1=?",
+                            "options": ["A. 1", "B. 2"], "answer": "B"},
+                           {"type": "fill", "stem": "树的边数等于结点数减几？", "answer": "1"},
+                       ]})
+    assert resp.status_code == 200, resp.text
+    item = resp.json()["assignment"]
+    detail = client.get(f"/api/edu/assignments/{item['id']}").json()
+    assert len(detail["assignment"]["questions"]) == 2
+    result = client.post(f"/api/edu/assignments/{item['id']}/submit",
+                         json={"answers": ["B", "1"]}).json()
+    assert result["score"] == 1.0
+    again = client.get(f"/api/edu/assignments/{item['id']}").json()
+    assert again["my_answer"]["score"] == 1.0
+
+
+def test_course_creation_opens_offering(client):
+    course = client.post("/api/edu/admin/courses", headers={"x-test-role": "teacher"},
+                         json={"name": "计算机网络"}).json()["course"]
+    assert course["invite_code"]
+    assert course["class_id"]
+
+
+def test_exam_paper_start_submit(client):
+    item = client.post("/api/edu/classes/1/assignments",
+                       headers={"x-test-role": "teacher"},
+                       json={"title": "第 1 章考试", "exercise_ids": [1],
+                             "kind": "exam", "duration_minutes": 30}).json()["assignment"]
+    paper = client.get(f"/api/edu/exams/{item['id']}").json()
+    assert paper["assignment"]["kind"] == "exam"
+    assert paper["questions"][0]["type"] == "choice"
+    assert "answer" not in paper["questions"][0]
+    started = client.post(f"/api/edu/exams/{item['id']}/start", json={}).json()
+    assert started["ok"]
+    result = client.post(f"/api/edu/exams/{item['id']}/submit",
+                         json={"answers": ["B"]}).json()
+    assert result["score"] == 1.0
+    again = client.get(f"/api/edu/exams/{item['id']}").json()
+    assert again["submission"]["status"] == "submitted"
+
+
+def test_ai_short_answer_grading(client, monkeypatch):
+    monkeypatch.setattr("deck.edu.api.agents.grade_short_answer",
+                        lambda *a, **k: {"score": 0.8, "feedback": "关键点基本对", "ai": True})
+    item = client.post("/api/edu/classes/1/assignments", headers={"x-test-role": "teacher"},
+                       json={"title": "AI 判简答", "exercise_ids": [],
+                             "questions": [{"type": "analysis", "stem": "什么是进程？",
+                                            "answer": "进程是程序的一次执行"}],
+                             "ai_grade": True, "ai_strictness": 4}).json()["assignment"]
+    client.post(f"/api/edu/exams/{item['id']}/start", json={})
+    result = client.post(f"/api/edu/exams/{item['id']}/submit",
+                         json={"answers": ["进程是程序运行的过程"]}).json()
+    assert result["score"] == 0.8
+    assert result["status"] == "submitted"
+
+
+def test_manual_grading_pending(client):
+    item = client.post("/api/edu/classes/1/assignments", headers={"x-test-role": "teacher"},
+                       json={"title": "人工判简答", "exercise_ids": [],
+                             "questions": [{"type": "analysis", "stem": "什么是线程？",
+                                            "answer": "线程是调度的基本单位"}],
+                             "ai_grade": False}).json()["assignment"]
+    client.post(f"/api/edu/exams/{item['id']}/start", json={})
+    result = client.post(f"/api/edu/exams/{item['id']}/submit",
+                         json={"answers": ["线程是进程里的执行单元"]}).json()
+    assert result["status"] == "pending"
+    subs = client.get(f"/api/edu/exams/{item['id']}/submissions",
+                      headers={"x-test-role": "teacher"}).json()["submissions"]
+    assert subs[0]["answers"][0].startswith("线程")
+    graded = client.post(f"/api/edu/exams/{item['id']}/grade/1",
+                         headers={"x-test-role": "teacher"},
+                         json={"grades": [{"index": 0, "score": 1.0, "feedback": "对"}]}).json()
+    assert graded["score"] == 1.0

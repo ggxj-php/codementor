@@ -23,7 +23,12 @@ const CME = (() => {
   }
 
   function md(text) {
-    const clean = String(text || "").replace(/<\s*\/?\s*(tool_[a-zA-Z_]+|tool_call|tool_result)[^>]*>/gi, "");
+    let clean = String(text || "").replace(/<\s*\/?\s*(tool_[a-zA-Z_]+|tool_call|tool_result)[^>]*>/gi, "");
+    const math = [];
+    clean = clean.replace(/\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$\$([\s\S]+?)\$\$/g, (match) => {
+      math.push(match);
+      return `@@MATH${math.length - 1}@@`;
+    });
     const parts = clean.split(/```/);
     let html = "";
     parts.forEach((part, index) => {
@@ -38,7 +43,15 @@ const CME = (() => {
         html += chunk.replace(/\n/g, "<br>");
       }
     });
-    return html;
+    return html.replace(/@@MATH(\d+)@@/g, (_, index) => math[Number(index)] || "");
+  }
+
+  function typeset(el, tries = 0) {
+    if (window.MathJax && window.MathJax.typesetPromise) {
+      window.MathJax.typesetPromise(el ? [el] : undefined).catch(() => {});
+      return;
+    }
+    if (tries < 8) setTimeout(() => typeset(el, tries + 1), 500);
   }
 
   function esc(text) {
@@ -109,5 +122,5 @@ const CME = (() => {
     setTimeout(() => el.remove(), 2600);
   }
 
-  return { $, $$, api, esc, setMsg, chat, toast, ensureSession, md };
+  return { $, $$, api, esc, setMsg, chat, toast, ensureSession, md, typeset };
 })();

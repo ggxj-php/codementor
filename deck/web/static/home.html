@@ -5,6 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>码上学 CodeMentor</title>
   <link rel="stylesheet" href="/static/edu.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']] },
+      svg: { fontCache: 'global' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] },
+      startup: { typeset: false },
+    };
+  </script>
+  <script defer src="/static/vendor/mathjax/tex-svg.js"></script>
 </head>
 <body>
   <div class="topbar">
@@ -12,7 +21,7 @@
     <a class="nav-link active" href="/">首页</a>
     <a class="nav-link" href="/study">学习中心</a>
     <a class="nav-link" href="/assistant">AI 助教</a>
-    <a class="nav-link" href="/class">班级</a>
+    <a class="nav-link" href="/class">课程</a>
     <a class="nav-link" id="nav-teacher" href="/teacher" hidden>教师看板</a>
     <span class="spacer"></span>
     <span class="chip" id="invite-chip" hidden title="点一下复制邀请码" style="cursor:pointer">邀请码 <b id="invite-code"></b></span>
@@ -44,7 +53,7 @@
       </div>
       <div class="col">
         <div class="card">
-          <h2>我的班级</h2>
+          <h2>我的课程</h2>
           <div id="class-box" class="muted">加载中…</div>
         </div>
       </div>
@@ -63,7 +72,7 @@
           <div class="quick">
             <a href="/assistant"><b>AI 助教</b><span class="muted">苏格拉底式讲题 / 引用讲义</span></a>
             <a href="/study"><b>课程与题库</b><span class="muted">20 题 · 树与二叉树</span></a>
-            <a href="/class"><b>班级</b><span class="muted">班级码 / 作业 / 同学</span></a>
+            <a href="/class"><b>我的课程</b><span class="muted">课程码 / 作业 / 同学</span></a>
             <a href="/teacher" id="quick-teacher" hidden><b>教师看板</b><span class="muted">高频错题 / 热力图</span></a>
           </div>
         </div>
@@ -131,7 +140,7 @@
         if (user.is_admin) {
           box.innerHTML = `<p>还没有班级。</p><a class="btn primary" href="/class">创建班级</a>`;
         } else {
-          box.innerHTML = `<p>还没有加入班级。</p>
+          box.innerHTML = `<p>还没有加入课程。</p>
             <div style="display:flex;gap:8px">
               <input id="join-code" placeholder="输入班级码" style="flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:9px" />
               <button class="btn primary" id="join-btn">加入</button>
@@ -194,7 +203,7 @@
 
     async function renderContinue() {
       if (!courses.length) {
-        $("#next-exercise").innerHTML = "<p>还没有加入班级。</p><a class='btn primary' href='/class'>去加入班级</a>";
+        $("#next-exercise").innerHTML = "<p>还没有加入课程。</p><a class='btn primary' href='/class'>去加入班级</a>";
         $("#continue-btn").href = "/class";
         return;
       }
@@ -237,6 +246,7 @@
       try {
         const data = await api(`/api/edu/attempts/${btn.dataset.analyze}/analysis`, { method: "POST", body: {} });
         $("#modal-body").innerHTML = CME.md(data.analysis || "");
+        CME.typeset($("#modal-body"));
       } catch (err) {
         $("#modal-body").innerHTML = `<span class="login-hint">解析失败：${esc(err.message)}</span>`;
       }
@@ -250,7 +260,7 @@
       $("#stats").innerHTML = "";
       $("#plan-text").textContent = "登录后生成今日学习计划";
       $("#plan-list").innerHTML = `<p class="muted"><a href="/login">登录</a> 后按掌握度推荐题目</p>`;
-      $("#class-box").innerHTML = `<p class="muted">登录后输入班级码加入班级</p><a class="btn primary" href="/login">登录 / 注册</a>`;
+      $("#class-box").innerHTML = `<p class="muted">登录后输入课程码加入课程</p><a class="btn primary" href="/login">登录 / 注册</a>`;
       $("#wrongbook").innerHTML = "登录后查看错题本与 AI 解析";
       $("#leaderboard").innerHTML = "登录后查看班级排行";
       $("#recent").innerHTML = "登录后查看提交记录";

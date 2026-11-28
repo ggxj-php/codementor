@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>码上学 · 成绩与答卷</title>
+  <link rel="stylesheet" href="/static/edu.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']] },
+      svg: { fontCache: 'global' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] },
+      startup: { typeset: false },
+    };
+  </script>
+  <script defer src="/static/vendor/mathjax/tex-svg.js"></script>
+</head>
+<body>
+  <div class="topbar">
+    <span class="brand">码上学 · 教师</span>
+    <a class="nav-link" href="/">首页</a>
+    <a class="nav-link" href="/teacher">教师看板</a>
+    <a class="nav-link" href="/class">课程</a>
+    <span class="spacer"></span>
+    <span class="muted" id="who"></span>
+  </div>
+  <div class="wrap" id="page"><div class="card"><p class="muted">加载中…</p></div></div>
+  <script src="/static/edu.js"></script>
+  <script>
+    const { $, api, esc } = CME;
+    const examId = Number(location.pathname.split("/").pop().replace(/\D/g, ""));
+    let paper = [], students = [], assignment = null;
+
+    function answerHtml(q, answer) {
+      if (!answer) return '<span class="muted">（未作答）</span>';
+      if (q.type === "code") return `<pre style="white-space:pre-wrap;background:#f4f6fb;padding:8px;border-radius:8px">${esc(answer)}</pre>`;
+      return `<div style="white-space:pre-wrap">${esc(answer)}</div>`;
+    }
+
+    function render() {
+      if (!students.length) {
+        $("#page").innerHTML = `<div class="card"><h1>${esc(assignment.title)}</h1><p class="muted">还没有学生交卷。</p></div>`;
+        return;
+      }
+      const cards = students.map((stu) => {
+        const details = stu.details || [];
+        const rows = paper.map((q, index) => {
+          const detail = details[index] || {};
+          const pending = detail.pending || (q.type === "analysis" && !detail.manual && !assignment.ai_grade);
+          const gradeInput = pending ? `
+            <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <input type="number" min="0" max="100" value="${detail.score !== undefined ? Math.round((detail.score || 0) * 100) : 0}" class="grade-score" data-index="${index}" style="width:90px;padding:6px;border:1px solid var(--line);border-radius:8px" /> 分
+              <input type="text" value="${esc(detail.feedback || "")}" class="grade-fb" data-index="${index}" placeholder="评语" style="flex:1;padding:6px;border:1px solid var(--line);border-radius:8px" />
+            </div>` : "";
+          return `<div style="border-top:1px solid var(--line);padding:10px 0">
+            <p class="muted">第 ${index + 1} 题 · ${q.type} ${pending ? "（待批改）" : ""}</p>
+            <p style="white-space:pre-wrap">${esc(q.stem || q.title || "")}</p>
+            <p><b>学生答案：</b></p>
+            ${answerHtml(q, (stu.answers || [])[index])}
+            ${detail.score !== undefined && !pending ? `<p class="${detail.ok ? "tag-pass" : "tag-fail"}">得分 ${Math.round((detail.score || 0) * 100)}% ${esc(detail.feedback || "")}</p>` : ""}
+            ${gradeInput}
+          </div>`;
+        }).join("");
+        return `<div class="card" data-user="${stu.user_id}">
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <h2 style="margin:0">${esc(stu.name)}</h2>
+            <span class="chip">${stu.status === "pending" ? "待批改" : "已批改"}</span>
+            <b>${Math.round((stu.score || 0) * 100)}%</b>
+            <button class="btn primary" data-save="${stu.user_id}" style="margin-left:auto">保存批改</button>
+          </div>
+          ${rows}
+        </div>`;
+      }).join("");
+      $("#page").innerHTML = `<div class="card"><h1>${esc(assignment.title)}</h1>
+        <p class="muted">${assignment.kind === "exam" ? "考试" : "作业"} · 共 ${students.length} 人交卷
+        ${assignment.ai_grade ? ` · AI 判简答（${assignment.ai_strictness >= 4 ? "严格" : assignment.ai_strictness <= 2 ? "宽松" : "标准"}）` : " · 简答题手动批改"}</p></div>` + cards;
+      document.querySelectorAll("[data-save]").forEach((btn) => {
+        btn.onclick = () => saveGrades(Number(btn.dataset.save), btn);
+      });
+      CME.typeset($("#page"));
+    }
+
+    async function saveGrades(userId, btn) {
+      const card = document.querySelector(`.card[data-user="${userId}"]`);
+      const grades = Array.from(card.querySelectorAll(".grade-score")).map((input) => {
+        const index = Number(input.dataset.index);
+        const feedback = card.querySelector(`.grade-fb[data-index="${index}"]`)?.value || "";
+        return { index, score: Number(input.value || 0) / 100, feedback };
+      });
+      if (!grades.length) return CME.toast("没有待批改的题目");
+      btn.disabled = true;
+      try {
+        await api(`/api/edu/exams/${examId}/grade/${userId}`, { method: "POST", body: { grades } });
+        CME.toast("批改已保存");
+        load();
+      } catch (err) { CME.toast(err.message); btn.disabled = false; }
+    }
+
+    async function load() {
+      try {
+        const me = await api("/api/auth/me", { noRedirect: true });
+        if (!me.user.is_admin) { location.href = "/"; return; }
+        $("#who").textContent = me.user.name;
+        const [paperData, subData] = await Promise.all([
+          api(`/api/edu/exams/${examId}`),
+          api(`/api/edu/exams/${examId}/submissions`),
+        ]);
+        assignment = paperData.assignment;
+        paper = paperData.questions || [];
+        students = subData.submissions || [];
+        render();
+      } catch (err) {
+        $("#page").innerHTML = `<div class="card">加载失败：${esc(err.message)}
+          <p><a class="btn" href="/class">返回课程</a></p></div>`;
+      }
+    }
+    load();
+  </script>
+</body>
+</html>

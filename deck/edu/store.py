@@ -38,6 +38,7 @@ def _kp_list(value) -> list:
 
 
 def _public_exercise(row) -> dict:
+    row = dict(row)
     return {
         "id": row["id"],
         "chapter_id": row["chapter_id"],
@@ -45,9 +46,14 @@ def _public_exercise(row) -> dict:
         "title": row["title"],
         "stem": row["stem"],
         "options": _loads(row["options"], []),
+        "starter_code": row["starter_code"] or "",
         "difficulty": row["difficulty"],
         "kp_tags": _kp_list(row["kp_tags"]),
         "source_ref": row["source_ref"],
+        "attachment_url": row.get("attachment_url") or "",
+        "attachment_name": row.get("attachment_name") or "",
+        "attachment_type": row.get("attachment_type") or "",
+        "language": row.get("language") or "python",
     }
 
 
@@ -94,6 +100,15 @@ class EduStore:
     def _migrate(conn) -> None:
         """给老库补列（SQLite 没有 IF NOT EXISTS ADD COLUMN）。"""
         class_cols = {row["name"] for row in conn.execute("PRAGMA table_info(classes)")}
+        exercise_cols = {row["name"] for row in conn.execute("PRAGMA table_info(exercises)")}
+        for name, ddl in (
+            ("attachment_url", "TEXT"),
+            ("attachment_name", "TEXT"),
+            ("attachment_type", "TEXT"),
+            ("language", "TEXT DEFAULT 'python'"),
+        ):
+            if name not in exercise_cols:
+                conn.execute(f"ALTER TABLE exercises ADD COLUMN {name} {ddl}")
         for name, ddl in (
             ("invite_code", "TEXT"),
             ("description", "TEXT"),
@@ -107,6 +122,21 @@ class EduStore:
         asg_cols = {row["name"] for row in conn.execute("PRAGMA table_info(assignments)")}
         if "description" not in asg_cols:
             conn.execute("ALTER TABLE assignments ADD COLUMN description TEXT")
+        if "questions" not in asg_cols:
+            conn.execute("ALTER TABLE assignments ADD COLUMN questions TEXT")
+        for name, ddl in (
+            ("kind", "TEXT DEFAULT 'homework'"),
+            ("duration_minutes", "INTEGER DEFAULT 0"),
+            ("start_at", "REAL"),
+            ("status", "TEXT DEFAULT 'published'"),
+            ("ai_grade", "INTEGER DEFAULT 0"),
+            ("ai_strictness", "INTEGER DEFAULT 3"),
+        ):
+            if name not in asg_cols:
+                conn.execute(f"ALTER TABLE assignments ADD COLUMN {name} {ddl}")
+        exam_cols = {row["name"] for row in conn.execute("PRAGMA table_info(exam_submissions)")}
+        if "details" not in exam_cols:
+            conn.execute("ALTER TABLE exam_submissions ADD COLUMN details TEXT")
         for row in conn.execute("SELECT id FROM classes WHERE invite_code IS NULL OR invite_code = ''"):
             conn.execute("UPDATE classes SET invite_code = ? WHERE id = ?",
                          (_new_class_code(conn), row["id"]))
@@ -707,6 +737,12 @@ class EduStore:
                         "SELECT id, type, title, difficulty, kp_tags FROM exercises "
                         "WHERE chapter_id = ? ORDER BY id", (chapter["id"],))]
                     item["chapters"].append(ch)
+                offering = conn.execute(
+                    "SELECT id, invite_code FROM classes WHERE course_id = ? ORDER BY id LIMIT 1",
+                    (course["id"],)
+                ).fetchone()
+                item["class_id"] = offering["id"] if offering else None
+                item["invite_code"] = offering["invite_code"] if offering else ""
                 result.append(item)
             return result
 
@@ -732,7 +768,9 @@ class EduStore:
                         starter_code: str = "", explanation: str = "",
                         difficulty: int = 2, kp_tags: list | None = None,
                         source_ref: str = "", sample_tests: list | None = None,
-                        hidden_tests: list | None = None) -> dict:
+                        hidden_tests: list | None = None, attachment_url: str = "",
+                        attachment_name: str = "", attachment_type: str = "",
+                        language: str = "python") -> dict:
         item = {
             "id": 0, "type": type_, "title": title, "stem": stem,
             "options": options or [], "answer": answer,
@@ -740,13 +778,17 @@ class EduStore:
             "difficulty": int(difficulty or 2), "kp_tags": kp_tags or [],
             "source_ref": source_ref,
             "sample_tests": sample_tests or [], "hidden_tests": hidden_tests or [],
+            "attachment_url": attachment_url, "attachment_name": attachment_name,
+            "attachment_type": attachment_type, "language": language or "python",
         }
         with self.conn() as conn:
             cur = conn.execute(
                 "INSERT INTO exercises(chapter_id, type, title, stem, options, answer, starter_code,"
-                " explanation, difficulty, kp_tags, source_ref) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                " explanation, difficulty, kp_tags, source_ref, attachment_url, attachment_name,"
+                " attachment_type, language) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (chapter_id, type_, title, stem, _dumps(item["options"]), answer, starter_code,
-                 explanation, item["difficulty"], _dumps(item["kp_tags"]), source_ref),
+                 explanation, item["difficulty"], _dumps(item["kp_tags"]), source_ref,
+                 attachment_url, attachment_name, attachment_type, language or "python"),
             )
             item["id"] = int(cur.lastrowid)
             self._replace_tests(conn, item)
@@ -762,19 +804,123 @@ class EduStore:
 
     def create_assignment(self, class_id: int, title: str, exercise_ids: list,
                           due_at: float | None = None, created_by: int | None = None,
-                          description: str = "") -> dict:
+                          description: str = "", questions: list | None = None,
+                          kind: str = "homework", duration_minutes: int = 0,
+                          start_at: float | None = None,
+                          ai_grade: bool = False, ai_strictness: int = 3) -> dict:
         ids = [int(x) for x in exercise_ids if str(x).isdigit()]
         with self.conn() as conn:
             cur = conn.execute(
-                "INSERT INTO assignments(class_id, title, exercise_ids, due_at, created_by, created_at, description) "
-                "VALUES (?,?,?,?,?,?,?)",
-                (class_id, title, _dumps(ids), due_at, created_by, _now(), description or ""),
+                "INSERT INTO assignments(class_id, title, exercise_ids, due_at, created_by, created_at,"
+                " description, questions, kind, duration_minutes, start_at, status,"
+                " ai_grade, ai_strictness) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (class_id, title, _dumps(ids), due_at, created_by, _now(), description or "",
+                 _dumps(questions or []), kind, int(duration_minutes or 0), start_at, "published",
+                 1 if ai_grade else 0, int(ai_strictness or 3)),
             )
             return {"id": int(cur.lastrowid), "class_id": class_id, "title": title,
-                    "exercise_ids": ids, "due_at": due_at, "description": description or ""}
+                    "exercise_ids": ids, "due_at": due_at, "description": description or "",
+                    "questions": questions or [], "kind": kind,
+                    "duration_minutes": int(duration_minutes or 0),
+                    "start_at": start_at, "status": "published",
+                    "ai_grade": bool(ai_grade), "ai_strictness": int(ai_strictness or 3)}
+
+    def start_exam(self, assignment_id: int, user_id: int) -> dict:
+        with self.conn() as conn:
+            row = conn.execute(
+                "SELECT * FROM exam_submissions WHERE assignment_id = ? AND user_id = ?",
+                (assignment_id, user_id),
+            ).fetchone()
+            if row:
+                return dict(row)
+            cur = conn.execute(
+                "INSERT INTO exam_submissions(assignment_id, user_id, started_at, status) "
+                "VALUES (?,?,?,?)", (assignment_id, user_id, _now(), "doing"),
+            )
+            return {"id": int(cur.lastrowid), "assignment_id": assignment_id,
+                    "user_id": user_id, "started_at": _now(), "submitted_at": None,
+                    "answers": None, "score": None, "status": "doing"}
+
+    def get_exam_submission(self, assignment_id: int, user_id: int) -> dict:
+        with self.conn() as conn:
+            row = conn.execute(
+                "SELECT * FROM exam_submissions WHERE assignment_id = ? AND user_id = ?",
+                (assignment_id, user_id),
+            ).fetchone()
+            if not row:
+                return {}
+            item = dict(row)
+            item["answers"] = _loads(item.get("answers"), [])
+            item["details"] = _loads(item.get("details"), [])
+            return item
+
+    def submit_exam(self, assignment_id: int, user_id: int, answers: list, score: float,
+                    details: list | None = None, status: str = "submitted") -> None:
+        with self.conn() as conn:
+            conn.execute(
+                "INSERT INTO exam_submissions(assignment_id, user_id, started_at, submitted_at, answers, details, score, status) "
+                "VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(assignment_id, user_id) DO UPDATE SET "
+                "submitted_at = excluded.submitted_at, answers = excluded.answers, "
+                "details = excluded.details, score = excluded.score, status = excluded.status",
+                (assignment_id, user_id, _now(), _now(), _dumps(answers), _dumps(details or []),
+                 score, status),
+            )
+
+    def update_exam_grading(self, assignment_id: int, user_id: int, details: list,
+                            score: float, status: str = "graded") -> None:
+        with self.conn() as conn:
+            conn.execute(
+                "UPDATE exam_submissions SET details = ?, score = ?, status = ? "
+                "WHERE assignment_id = ? AND user_id = ?",
+                (_dumps(details), score, status, assignment_id, user_id),
+            )
+
+    def list_exam_submissions(self, assignment_id: int) -> list:
+        with self.conn() as conn:
+            rows = [dict(r) for r in conn.execute(
+                "SELECT * FROM exam_submissions WHERE assignment_id = ? ORDER BY submitted_at",
+                (assignment_id,))]
+        for item in rows:
+            item["answers"] = _loads(item.get("answers"), [])
+            item["details"] = _loads(item.get("details"), [])
+        return rows
+
+    def get_assignment(self, assignment_id: int) -> dict:
+        with self.conn() as conn:
+            row = conn.execute("SELECT * FROM assignments WHERE id = ?", (assignment_id,)).fetchone()
+            if not row:
+                return {}
+            item = dict(row)
+            item["exercise_ids"] = _loads(item.get("exercise_ids"), [])
+            item["questions"] = _loads(item.get("questions"), [])
+            return item
+
+    def submit_assignment_answers(self, assignment_id: int, user_id: int,
+                                  answers: list, score: float) -> None:
+        with self.conn() as conn:
+            conn.execute(
+                "INSERT INTO assignment_answers(assignment_id, user_id, answers, score, created_at) "
+                "VALUES (?,?,?,?,?) ON CONFLICT(assignment_id, user_id) DO UPDATE SET "
+                "answers = excluded.answers, score = excluded.score, created_at = excluded.created_at",
+                (assignment_id, user_id, _dumps(answers), score, _now()),
+            )
+
+    def get_assignment_answer(self, assignment_id: int, user_id: int) -> dict:
+        with self.conn() as conn:
+            row = conn.execute(
+                "SELECT * FROM assignment_answers WHERE assignment_id = ? AND user_id = ?",
+                (assignment_id, user_id),
+            ).fetchone()
+            if not row:
+                return {}
+            item = dict(row)
+            item["answers"] = _loads(item.get("answers"), [])
+            return item
 
     def delete_assignment(self, class_id: int, assignment_id: int) -> bool:
         with self.conn() as conn:
+            conn.execute("DELETE FROM assignment_answers WHERE assignment_id = ?", (assignment_id,))
+            conn.execute("DELETE FROM exam_submissions WHERE assignment_id = ?", (assignment_id,))
             cur = conn.execute(
                 "DELETE FROM assignments WHERE id = ? AND class_id = ?", (assignment_id, class_id)
             )
@@ -797,17 +943,35 @@ class EduStore:
                         titles[ex["id"]] = ex["title"]
                 item = dict(row)
                 item["exercise_ids"] = ids
+                item["questions"] = _loads(item.get("questions"), [])
+                item["question_count"] = len(item["questions"])
                 item["exercises"] = [{"id": i, "title": titles.get(i, f"#{i}")} for i in ids]
                 item["total"] = len(ids)
                 if user_id:
                     passed = self._passed_ids(conn, user_id, ids)
                     item["passed"] = len(passed)
-                    item["percent"] = round(len(passed) / len(ids), 3) if ids else 0.0
+                    answer = conn.execute(
+                        "SELECT score FROM assignment_answers WHERE assignment_id = ? AND user_id = ?",
+                        (row["id"], user_id),
+                    ).fetchone()
+                    item["my_score"] = answer["score"] if answer else None
+                    total_items = len(ids) + item["question_count"]
+                    done_items = len(passed) + (1 if answer else 0) * item["question_count"]
+                    item["percent"] = round(done_items / total_items, 3) if total_items else 0.0
                 if for_teacher:
                     done = 0
                     for uid in students:
-                        if ids and len(self._passed_ids(conn, uid, ids)) == len(ids):
+                        exercises_done = bool(ids) and len(self._passed_ids(conn, uid, ids)) == len(ids)
+                        answer_done = True
+                        if item["question_count"]:
+                            answer_done = bool(conn.execute(
+                                "SELECT 1 FROM assignment_answers WHERE assignment_id = ? AND user_id = ?",
+                                (row["id"], uid)).fetchone())
+                        if exercises_done and answer_done:
                             done += 1
+                    item["answered_students"] = conn.execute(
+                        "SELECT COUNT(*) AS n FROM assignment_answers WHERE assignment_id = ?",
+                        (row["id"],)).fetchone()["n"]
                     item["completed_students"] = done
                     item["student_count"] = len(students)
                 result.append(item)

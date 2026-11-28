@@ -5,6 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>码上学 · AI 助教</title>
   <link rel="stylesheet" href="/static/assistant.css" />
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']] },
+      svg: { fontCache: 'global' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] },
+      startup: { typeset: false },
+    };
+  </script>
+  <script defer src="/static/vendor/mathjax/tex-svg.js"></script>
 </head>
 <body>
   <div class="a-topbar">
@@ -12,7 +21,7 @@
     <a href="/">首页</a>
     <a href="/study">学习中心</a>
     <a href="/assistant">AI 助教</a>
-    <a href="/class">班级</a>
+    <a href="/class">课程</a>
     <a href="/teacher" id="nav-teacher" hidden>教师看板</a>
     <span class="spacer"></span>
     <span class="name" id="invite" hidden style="cursor:pointer" title="点一下复制邀请码"></span>
@@ -62,21 +71,7 @@
     }
 
     function renderMD(text) {
-      text = stripStickers(text);
-      const parts = text.split(/```/);
-      let html = "";
-      parts.forEach((part, index) => {
-        if (index % 2 === 1) {
-          const body = part.replace(/^[a-zA-Z0-9_+-]*\n/, "");
-          html += `<pre><code>${esc(body)}</code></pre>`;
-        } else {
-          let chunk = esc(part);
-          chunk = chunk.replace(/`([^`]+)`/g, "<code>$1</code>");
-          chunk = chunk.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
-          html += chunk.replace(/\n/g, "<br>");
-        }
-      });
-      return html;
+      return CME.md(stripStickers(text));
     }
 
     function addMessage(role, text = "") {
@@ -220,6 +215,7 @@
                 bot.appendChild(err);
               } else if (ev.type === "done") {
                 status.textContent = "";
+                CME.typeset($("#messages"));
               }
             }
           }

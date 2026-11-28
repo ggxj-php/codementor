@@ -12,7 +12,7 @@
     <a class="nav-link" href="/">首页</a>
     <a class="nav-link active" href="/study">学习中心</a>
     <a class="nav-link" href="/assistant">AI 助教</a>
-    <a class="nav-link" href="/class">班级</a>
+    <a class="nav-link" href="/class">课程</a>
     <a class="nav-link" href="/teacher" id="nav-teacher" hidden>教师看板</a>
     <span class="spacer"></span>
     <a href="/login" id="auth-link" class="muted" hidden>登录 / 注册</a>
@@ -102,7 +102,7 @@
       const data = await api("/api/edu/courses");
       const courses = data.courses || [];
       if (!courses.length) {
-        $("#outline").innerHTML = "你还没有加入班级，所以看不到课程。<p><a class='btn primary' href='/class'>去加入班级</a></p>";
+        $("#outline").innerHTML = "你还没有加入课程，所以看不到内容。<p><a class='btn primary' href='/class'>去加入课程</a></p>";
         return;
       }
       const course = courses[0];
