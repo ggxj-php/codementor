@@ -98,8 +98,12 @@
           <input id="exercise-title" placeholder="题目标题" />
           <input id="exercise-kps" placeholder="知识点标签，逗号分隔" />
           <textarea id="exercise-stem" placeholder="题面（Markdown）"></textarea>
-          <input id="exercise-options" placeholder="选项，用 | 分隔，如 A.1|B.2|C.3|D.4" class="span2" />
-          <input id="exercise-answer" placeholder="标准答案：单选填 A；多选填 A,C；填空填答案；简答填参考答案" class="span2" />
+          <div id="exercise-options-editor" class="span2" hidden style="border:1px solid var(--line);border-radius:10px;padding:10px">
+            <b>选项</b> <span class="muted">每行一个选项，A/B/C/D 自动编号</span>
+            <div id="exercise-option-rows" style="margin-top:8px"></div>
+            <button class="btn" type="button" id="add-option" style="margin-top:6px">＋ 添加选项</button>
+          </div>
+          <input id="exercise-answer" placeholder="标准答案" class="span2" />
           <div id="test-editor" class="span2" hidden style="border:1px solid var(--line);border-radius:10px;padding:10px">
             <b>测试点</b> <span class="muted">第一行作为示例（学生可见），其余作为隐藏用例</span>
             <div id="test-rows" style="margin-top:8px"></div>
@@ -309,19 +313,49 @@
       })).filter((t) => t.input || t.expected);
       return { sample_tests: rows.slice(0, 1), hidden_tests: rows.slice(1) };
     }
-    function syncTestEditor() {
-      const isCode = $("#exercise-type").value === "code";
+    function addOptionRow(value = "") {
+      const row = document.createElement("div");
+      row.className = "option-row";
+      row.style.cssText = "display:flex;gap:6px;margin-bottom:6px;align-items:center";
+      row.innerHTML = `<b class="opt-letter" style="width:22px">A.</b>
+        <input class="opt-input" placeholder="选项内容" value="${esc(value)}" style="flex:1;padding:8px;border:1px solid var(--line);border-radius:8px" />
+        <button class="btn" type="button" style="padding:4px 9px">删除</button>`;
+      row.querySelector("button").onclick = () => { row.remove(); renumberOptions(); };
+      $("#exercise-option-rows").appendChild(row);
+      renumberOptions();
+    }
+    function renumberOptions() {
+      $("#exercise-option-rows").querySelectorAll(".option-row").forEach((row, i) => {
+        row.querySelector(".opt-letter").textContent = String.fromCharCode(65 + i) + ".";
+      });
+    }
+    function collectOptions() {
+      return Array.from($("#exercise-option-rows").querySelectorAll(".opt-input"))
+        .map((input, i) => `${String.fromCharCode(65 + i)}. ${input.value.trim()}`)
+        .filter((v) => !v.endsWith(". "));
+    }
+    function syncExerciseType() {
+      const type = $("#exercise-type").value;
+      const isChoice = type === "choice" || type === "multi";
+      $("#exercise-options-editor").hidden = !isChoice;
+      $("#exercise-answer").placeholder = type === "choice" ? "标准答案（如 A）"
+        : type === "multi" ? "标准答案（如 A,C）"
+        : type === "code" ? "编程题可留空" : "标准答案 / 参考答案";
+      if (isChoice && !$("#exercise-option-rows").children.length) {
+        for (let i = 0; i < 4; i++) addOptionRow();
+      }
+      const isCode = type === "code";
       $("#test-editor").hidden = !isCode;
       if (isCode && !$("#test-rows").children.length) addTestRow();
     }
-    $("#exercise-type").onchange = syncTestEditor;
+    $("#exercise-type").onchange = syncExerciseType;
+    $("#add-option").onclick = () => addOptionRow();
     $("#add-test").onclick = () => addTestRow();
-    syncTestEditor();
+    syncExerciseType();
 
     $("#exercise-create").onclick = async () => {
       const type = $("#exercise-type").value;
-      const options = type === "choice"
-        ? $("#exercise-options").value.split("|").map((s) => s.trim()).filter(Boolean) : [];
+      const options = (type === "choice" || type === "multi") ? collectOptions() : [];
       try {
         const tests = collectTests();
         await api("/api/edu/admin/exercises", { method: "POST", body: {
@@ -340,7 +374,8 @@
         }});
         $("#exercise-title").value = ""; $("#exercise-stem").value = ""; $("#exercise-answer").value = "";
         exerciseAttachment = null; $("#exercise-file").value = ""; $("#exercise-file-tip").textContent = "可上传题目图片/附件（≤5MB）";
-        $("#test-rows").innerHTML = ""; syncTestEditor();
+        $("#test-rows").innerHTML = "";
+        $("#exercise-option-rows").innerHTML = ""; syncExerciseType();
         loadContent(); CME.toast("题目已创建");
       } catch (err) { CME.toast(err.message); }
     };

@@ -153,6 +153,35 @@
       </div>`;
     }
 
+    function renumberBlockOptions(block) {
+      block.querySelectorAll(".q-option-row").forEach((row, index) => {
+        row.querySelector(".q-letter").textContent = String.fromCharCode(65 + index) + ".";
+      });
+    }
+
+    function addBlockOption(block, value = "") {
+      const row = document.createElement("div");
+      row.className = "q-option-row";
+      row.style.cssText = "display:flex;gap:6px;margin-bottom:6px;align-items:center";
+      row.innerHTML = `<b class="q-letter" style="width:22px">A.</b>
+        <input class="q-option" placeholder="选项内容" value="${esc(value)}" style="flex:1;padding:8px;border:1px solid var(--line);border-radius:8px" />
+        <button class="btn" type="button" style="padding:4px 9px">删除</button>`;
+      row.querySelector("button").onclick = () => { row.remove(); renumberBlockOptions(block); };
+      block.querySelector(".q-option-rows").appendChild(row);
+      renumberBlockOptions(block);
+    }
+
+    function syncQuestionBlock(block) {
+      const type = block.querySelector(".q-type").value;
+      const isChoice = type === "choice" || type === "multi";
+      block.querySelector(".q-options-wrap").hidden = !isChoice;
+      block.querySelector(".q-answer").placeholder = type === "choice" ? "标准答案（如 A）"
+        : type === "multi" ? "标准答案（如 A,C）" : "参考答案 / 评分要点";
+      if (isChoice && !block.querySelectorAll(".q-option-row").length) {
+        for (let i = 0; i < 4; i++) addBlockOption(block);
+      }
+    }
+
     function addQuestionBlock() {
       const wrap = document.createElement("div");
       wrap.className = "q-block";
@@ -162,19 +191,29 @@
         <select class="q-type" style="padding:8px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px">
           <option value="choice">单选题</option><option value="multi">多选题</option><option value="fill">填空题</option><option value="analysis">简答题</option>
         </select>
-        <input placeholder="选项（选择题用 | 分隔，如 A.1|B.2|C.3|D.4）" class="q-options" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px" />
-        <input placeholder="标准答案（选择题填 A）" class="q-answer" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px" />`;
+        <div class="q-options-wrap" hidden style="margin-bottom:6px">
+          <div class="muted" style="font-size:12px;margin-bottom:4px">每个选项一个输入框，A/B/C/D 自动编号</div>
+          <div class="q-option-rows"></div>
+          <button class="btn q-add-option" type="button" style="padding:4px 9px;font-size:12px">＋ 添加选项</button>
+        </div>
+        <input placeholder="标准答案" class="q-answer" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px" />`;
+      wrap.querySelector(".q-type").onchange = () => syncQuestionBlock(wrap);
+      wrap.querySelector(".q-add-option").onclick = () => addBlockOption(wrap);
       $("#custom-questions").appendChild(wrap);
+      syncQuestionBlock(wrap);
     }
 
     function collectQuestions() {
       return Array.from(document.querySelectorAll("#custom-questions .q-block")).map((block) => {
         const type = block.querySelector(".q-type").value;
-        const optionsRaw = block.querySelector(".q-options").value.trim();
+        const options = (type === "choice" || type === "multi")
+          ? Array.from(block.querySelectorAll(".q-option")).map((input, i) =>
+              `${String.fromCharCode(65 + i)}. ${input.value.trim()}`).filter((v) => !v.endsWith(". "))
+          : [];
         return {
           type,
           stem: block.querySelector(".q-stem").value.trim(),
-          options: type === "choice" ? optionsRaw.split("|").map((x) => x.trim()).filter(Boolean) : [],
+          options,
           answer: block.querySelector(".q-answer").value.trim(),
         };
       }).filter((q) => q.stem && q.answer);
