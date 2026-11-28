@@ -48,9 +48,13 @@ const CME = (() => {
 
   function mathify(text) {
     let s = String(text == null ? "" : text);
-    // 把 (101101)_2 这类纯文本进制写法包成 MathJax 行内公式
-    s = s.replace(/(\(?[A-Za-z0-9]+\s*\))_\{?(\d+)\}?/g, (match) => `\\(${match}\\)`);
-    s = s.replace(/(?<![A-Za-z0-9_])([0-9A-Fa-f]{2,})_\{?(\d+)\}?(?![A-Za-z0-9_])/g, (match) => `\\(${match}\\)`);
+    try {
+      // 把 (101101)_2 这类纯文本进制写法包成 MathJax 行内公式
+      s = s.replace(/(\(?[A-Za-z0-9]+\s*\))_\{?(\d+)\}?/g, (match) => `\\(${match}\\)`);
+      // 不用 lookbehind，兼容旧浏览器/WebView
+      s = s.replace(/(^|[^A-Za-z0-9_])([0-9A-Fa-f]{2,})_\{?(\d+)\}?(?![A-Za-z0-9_])/g,
+        (_, prefix, num, base) => `${prefix}\\(${num}_${base}\\)`);
+    } catch (e) { /* 数学渲染失败时退回原文，不影响整页 */ }
     return s;
   }
 
