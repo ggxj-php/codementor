@@ -58,6 +58,12 @@
             const letter = String.fromCharCode(65 + i);
             return `<label style="display:block;margin:6px 0"><input type="radio" name="q${index}" value="${letter}" ${String(value).toUpperCase() === letter ? "checked" : ""} ${done ? "disabled" : ""} /> ${esc(opt)}</label>`;
           }).join("");
+        } else if (q.type === "multi") {
+          const chosen = String(value).toUpperCase().split(",");
+          input = (q.options || []).map((opt, i) => {
+            const letter = String.fromCharCode(65 + i);
+            return `<label style="display:block;margin:6px 0"><input type="checkbox" name="q${index}" value="${letter}" ${chosen.includes(letter) ? "checked" : ""} ${done ? "disabled" : ""} /> ${esc(opt)}</label>`;
+          }).join("") + `<p class="muted">多选题：少选/多选都算错</p>`;
         } else {
           input = `<input id="q${index}" value="${esc(value)}" ${done ? "disabled" : ""} style="width:100%;padding:10px;border:1px solid var(--line);border-radius:9px" />`;
         }
@@ -89,6 +95,9 @@
     function answersArray() {
       return (paper || []).map((q, index) => {
         if (q.type === "choice") return document.querySelector(`input[name="q${index}"]:checked`)?.value || "";
+        if (q.type === "multi") {
+          return Array.from(document.querySelectorAll(`input[name="q${index}"]:checked`)).map((el) => el.value).join(",");
+        }
         return document.getElementById(`q${index}`)?.value || "";
       });
     }

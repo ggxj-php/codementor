@@ -1,4 +1,5 @@
 """教育域 HTTP 接口：课程、题面、判题、提示、学情、教师看板。"""
+import re
 import time
 
 from fastapi import APIRouter, HTTPException, Request
@@ -210,11 +211,17 @@ def run_code(payload: RunRequest, request: Request):
     return {"ok": True, "result": data}
 
 
+def _letters(value: str) -> list:
+    return sorted(set(re.findall(r"[A-Z]", (value or "").upper())))
+
+
 def _grade_non_code(exercise: dict, submitted: str) -> tuple[str, float]:
     expected = (exercise.get("answer") or "").strip()
     got = (submitted or "").strip()
     if exercise.get("type") == "choice":
         ok = got.upper()[:1] == expected.upper()[:1] and bool(got)
+    elif exercise.get("type") == "multi":
+        ok = bool(got) and _letters(got) == _letters(expected)
     else:
         ok = got.lower() == expected.lower() and bool(got)
     return ("pass", 1.0) if ok else ("fail", 0.0)
@@ -466,8 +473,8 @@ def admin_generate_question(payload: GenerateQuestionRequest, request: Request):
 @router.post("/admin/exercises")
 def admin_create_exercise(payload: ExerciseCreateRequest, request: Request):
     _teacher(request)
-    if payload.type not in ("choice", "fill", "code", "analysis"):
-        raise HTTPException(status_code=400, detail="题型只能是 choice/fill/code/analysis")
+    if payload.type not in ("choice", "multi", "fill", "code", "analysis"):
+        raise HTTPException(status_code=400, detail="题型只能是 choice/multi/fill/code/analysis")
     if not (payload.title or "").strip() or not (payload.stem or "").strip():
         raise HTTPException(status_code=400, detail="题目标题和题面不能为空")
     if payload.type == "code" and not (payload.sample_tests or payload.hidden_tests):
@@ -685,6 +692,9 @@ def exam_submit(assignment_id: int, payload: ExamSubmitRequest, request: Request
             elif question["type"] == "choice":
                 item["ok"] = got.strip().upper()[:1] == expected.upper()[:1] and bool(got.strip())
                 item["score"] = 1.0 if item["ok"] else 0.0
+            elif question["type"] == "multi":
+                item["ok"] = bool(got.strip()) and _letters(got) == _letters(expected)
+                item["score"] = 1.0 if item["ok"] else 0.0
             else:
                 item["ok"] = got.strip().lower() == expected.lower() and bool(got.strip())
                 item["score"] = 1.0 if item["ok"] else 0.0
@@ -709,6 +719,9 @@ def exam_submit(assignment_id: int, payload: ExamSubmitRequest, request: Request
                     pending = True
             elif question["type"] == "choice":
                 item["ok"] = got.strip().upper()[:1] == str(exercise.get("answer") or "").upper()[:1] and bool(got.strip())
+                item["score"] = 1.0 if item["ok"] else 0.0
+            elif question["type"] == "multi":
+                item["ok"] = bool(got.strip()) and _letters(got) == _letters(str(exercise.get("answer") or ""))
                 item["score"] = 1.0 if item["ok"] else 0.0
             else:
                 item["ok"] = got.strip().lower() == str(exercise.get("answer") or "").strip().lower() and bool(got.strip())

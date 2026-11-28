@@ -20,7 +20,7 @@
 
   <div class="wrap">
     <div class="card">
-      <h1 id="class-name">班级看板</h1>
+      <h1 id="class-name">课程看板</h1>
       <p class="muted" id="class-meta">加载中…</p>
       <div class="metric" id="metrics"></div>
     </div>
@@ -75,7 +75,14 @@
       } catch (e) {}
       const classes = (await api("/api/edu/teacher/classes")).classes || [];
       if (!classes.length) {
+        $("#class-name").textContent = "课程看板";
         $("#class-meta").innerHTML = "还没有课程。老师可以在 <a href='/admin'>管理后台</a> 新建课程、出题、发试卷。";
+        $("#metrics").innerHTML = "";
+        $("#top-wrong").textContent = "暂无错题";
+        $("#errors").textContent = "暂无错因数据";
+        $("#heat tbody").innerHTML = "<tr><td class='muted'>还没有课程数据</td></tr>";
+        $("#students tbody").innerHTML = "<tr><td class='muted'>还没有学生数据</td></tr>";
+        loadCloudStatus();
         return;
       }
       classId = classes[0].id;

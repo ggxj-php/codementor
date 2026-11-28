@@ -122,7 +122,7 @@
               <a class="exercise" href="/study/practice/${ex.id}">
                 <span class="idx">#${ex.id}</span>
                 <span>${esc(ex.title)}</span>
-                <span class="chip">${esc({ choice: "选择题", fill: "填空题", code: "编程题", analysis: "综合题" }[ex.type] || ex.type)}</span>
+                <span class="chip">${esc({ choice: "单选题", multi: "多选题", fill: "填空题", code: "编程题", analysis: "简答题" }[ex.type] || ex.type)}</span>
                 <span class="status ${ex.status === "passed" ? "tag-pass" : "muted"}">
                   ${ex.status === "passed" ? "已通过" : ex.status === "attempted" ? "做过" : "未做"}
                 </span>
