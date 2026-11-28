@@ -15,6 +15,7 @@
     <a href="/class">班级</a>
     <a href="/teacher" id="nav-teacher" hidden>教师看板</a>
     <span class="spacer"></span>
+    <span class="name" id="invite" hidden style="cursor:pointer" title="点一下复制邀请码"></span>
     <span class="name" id="who"></span>
     <button id="history-toggle">历史</button>
     <button id="new-chat">新对话</button>
@@ -263,16 +264,36 @@
     });
 
     (async () => {
-      try {
-        const data = await api("/api/auth/me");
-        me = data.user;
-        $("#who").textContent = me.name;
-        if (me.is_admin) $("#nav-teacher").hidden = false;
-        await refreshHistory();
-        if (sessionId) await loadSession(sessionId);
-      } catch (err) {
-        location.href = "/login";
+      let data = null;
+      try { data = await api("/api/auth/me", { noRedirect: true }); } catch (e) {}
+      if (!data) {
+        $("#who").innerHTML = '<a href="/login">登录后提问</a>';
+        $("#history-toggle").hidden = true;
+        $("#new-chat").hidden = true;
+        $("#input").placeholder = "登录后可以问问题、看历史对话";
+        $("#input").disabled = true;
+        $("#send").disabled = true;
+        $("#send").textContent = "登录";
+        $("#send").onclick = (e) => { e.preventDefault(); location.href = "/login"; };
+        $("#suggest").addEventListener("click", (e) => {
+          e.preventDefault();
+          location.href = "/login";
+        }, true);
+        return;
       }
+      me = data.user;
+      $("#who").textContent = me.name;
+      if (me.invite_code) {
+        $("#invite").textContent = "邀请码 " + me.invite_code;
+        $("#invite").hidden = false;
+        $("#invite").onclick = () => {
+          navigator.clipboard?.writeText(me.invite_code);
+          CME.toast("邀请码已复制：" + me.invite_code);
+        };
+      }
+      if (me.is_admin) $("#nav-teacher").hidden = false;
+      await refreshHistory();
+      if (sessionId) await loadSession(sessionId);
     })();
   </script>
 </body>

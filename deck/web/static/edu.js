@@ -8,16 +8,37 @@ const CME = (() => {
     opts.headers = { "Content-Type": "application/json", ...(options.headers || {}) };
     if (opts.body && typeof opts.body !== "string") opts.body = JSON.stringify(opts.body);
     const resp = await fetch(path, opts);
-    if (resp.status === 401) {
+    if (resp.status === 401 && !options.noRedirect) {
       location.href = "/login";
       throw new Error("未登录");
     }
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
       const msg = data.detail || data.error || data.message || `请求失败（${resp.status}）`;
-      throw new Error(typeof msg === "string" ? msg : JSON.stringify(msg));
+      const err = new Error(typeof msg === "string" ? msg : JSON.stringify(msg));
+      err.status = resp.status;
+      throw err;
     }
     return data;
+  }
+
+  function md(text) {
+    const clean = String(text || "").replace(/<\s*\/?\s*(tool_[a-zA-Z_]+|tool_call|tool_result)[^>]*>/gi, "");
+    const parts = clean.split(/```/);
+    let html = "";
+    parts.forEach((part, index) => {
+      if (index % 2 === 1) {
+        const body = part.replace(/^[a-zA-Z0-9_+-]*\n/, "");
+        html += `<pre style="white-space:pre-wrap;background:#0f172a;color:#e2e8f0;padding:10px;border-radius:8px">${esc(body)}</pre>`;
+      } else {
+        let chunk = esc(part);
+        chunk = chunk.replace(/`([^`]+)`/g, "<code>$1</code>");
+        chunk = chunk.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+        chunk = chunk.replace(/^## (.+)$/gm, "<h3>$1</h3>");
+        html += chunk.replace(/\n/g, "<br>");
+      }
+    });
+    return html;
   }
 
   function esc(text) {
@@ -88,5 +109,5 @@ const CME = (() => {
     setTimeout(() => el.remove(), 2600);
   }
 
-  return { $, $$, api, esc, setMsg, chat, toast, ensureSession };
+  return { $, $$, api, esc, setMsg, chat, toast, ensureSession, md };
 })();

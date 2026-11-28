@@ -233,3 +233,62 @@ def make_plan(mastery: list, attempts: list, exercises: list, llm=None) -> dict:
         "review_plan": str(data.get("review_plan") or fallback["review_plan"]),
         "rationale": str(data.get("rationale") or fallback["rationale"]),
     }
+
+
+def deep_analyze(exercise: dict, attempt: dict, llm=None) -> dict:
+    """错题本里的 AI 深度解析：错因 + 知识点 + 正确思路 + 修改建议。
+
+    只给本人看，允许给出完整思路；仍然禁止泄露隐藏测试。
+    """
+    payload = {
+        "exercise": {
+            "id": exercise.get("id"), "type": exercise.get("type"),
+            "title": exercise.get("title"), "stem": exercise.get("stem"),
+            "options": exercise.get("options"), "answer": exercise.get("answer"),
+            "explanation": exercise.get("explanation"),
+            "kp_tags": exercise.get("kp_tags"), "source_ref": exercise.get("source_ref"),
+        },
+        "submission": {
+            "answer": (attempt.get("answer") or "")[:4000],
+            "verdict": attempt.get("verdict"),
+            "error_class": attempt.get("error_class"),
+            "failed_cases": attempt.get("failed_cases"),
+            "hint_level": attempt.get("hint_level"),
+        },
+    }
+    # 不用 Tutor 的完整系统提示词：里面提到工具，模型会直接回 <tool_call> 而不给正文。
+    messages = [
+        {"role": "system", "content": "你是计算机课程助教。直接输出 Markdown 正文，不要调用任何工具。"},
+        {"role": "user", "content": (
+            "请对这次错题做一次深度解析。第一行必须是「## 错在哪里」，然后依次是"
+            "「## 知识点」「## 正确思路」「## 下一步练习」。"
+            "不要输出 <tool_call>/<tool_search> 标签，不要编造隐藏测试用例。\n"
+            + json.dumps(payload, ensure_ascii=False)
+        )},
+    ]
+    text = ""
+    try:
+        if llm is None:
+            from ..llm import complete
+
+            text = complete(messages, max_tokens=3000)
+        else:
+            text = llm(messages, max_tokens=3000)
+    except Exception:                                # noqa: BLE001
+        text = ""
+    text = clean_llm_text(text)
+    if len(text) < 30:
+        explanation = exercise.get("explanation") or ""
+        answer = exercise.get("answer") or ""
+        text = (
+            "## 错在哪里\n"
+            f"这次判题结果：{attempt.get('verdict') or '未通过'}；"
+            f"错因：{attempt.get('error_class') or '需要结合提交内容分析'}。\n\n"
+            "## 知识点\n"
+            + "、".join(exercise.get("kp_tags") or ["本题知识点"]) + "\n\n"
+            "## 正确思路\n"
+            + (explanation or "回到讲义对应小节，先复述题目要求，再按样例推导一遍。")
+            + (f"\n\n参考答案：{answer}" if answer else "")
+            + "\n\n## 下一步练习\n同知识点再做 1~2 道题，先写伪代码再落代码，提交前用样例自测。"
+        )
+    return {"analysis": text}

@@ -114,7 +114,7 @@ def admin_page(request: Request):
         return RedirectResponse(url="/login?next=/admin", status_code=303)
     if not user.get("is_admin"):
         raise HTTPException(status_code=403, detail="要管理员权限")
-    return FileResponse(os.path.join(STATIC_DIR, "admin.html"))
+    return FileResponse(os.path.join(STATIC_DIR, "admin-v2.html"))
 
 
 @router.get("/api/admin/state")

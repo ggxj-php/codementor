@@ -117,8 +117,10 @@ PUBLIC_PREFIXES = (
     "/static/", "/admin", "/api/admin", "/download", "/api/app/latest",
     "/api/auth/login", "/api/auth/register", "/api/auth/captcha",
     "/api/ping", "/api/stickers", "/api/persona", "/api/skills", "/novnc", "/takeover", "/favicon.ico",
+    # 匿名可浏览：首页 / 课程 / 题面；提交、提问、班级等动作仍然要登录
+    "/study/practice/", "/api/edu/courses", "/api/edu/exercises",
 )
-PUBLIC_EXACT = {"/login"}
+PUBLIC_EXACT = {"/login", "/", "/study", "/assistant"}
 
 
 def _is_https(request):
@@ -224,23 +226,26 @@ async def no_stale_frontend(request, call_next):
 
 @app.middleware("http")
 async def require_login(request, call_next):
-    """没登录的人一律进不来（除了白名单）。
+    """首页/课程/题面允许匿名浏览；写操作（提交/提问/班级/看板）仍然要登录。
 
-    页面重定向到 /login；接口直接 401，前端看到 401 就跳登录页。
+    公开路径也会尝试解析登录态（有 cookie 就带上用户），这样登录用户在看课程时
+    进度和掌握度仍然是自己的；没登录的人页面能看、动作接口返回 401。
     """
     path = request.url.path
-    if path in PUBLIC_EXACT or any(path.startswith(p) for p in PUBLIC_PREFIXES):
-        return await call_next(request)
-
+    public = path in PUBLIC_EXACT or any(path.startswith(p) for p in PUBLIC_PREFIXES)
     user = auth.resolve_token(request.cookies.get(auth.COOKIE_NAME))
     if user and auth.is_banned(user):
         user = None                  # 被封号（含临时封禁未到期）的账号，登录态还在也不放行
+    if user:
+        request.state.user = user
+    if public:
+        return await call_next(request)
+
     if not user:
         if path.startswith("/api/"):
             return JSONResponse({"detail": "还没登录"}, status_code=401)
         return RedirectResponse(url="/login", status_code=303)
 
-    request.state.user = user
     return await call_next(request)
 
 

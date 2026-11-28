@@ -15,7 +15,9 @@
     <a class="nav-link" href="/class">班级</a>
     <a class="nav-link" id="nav-teacher" href="/teacher" hidden>教师看板</a>
     <span class="spacer"></span>
+    <span class="chip" id="invite-chip" hidden title="点一下复制邀请码" style="cursor:pointer">邀请码 <b id="invite-code"></b></span>
     <span class="muted" id="who"></span>
+    <a href="/login" id="auth-link" class="muted" hidden>登录 / 注册</a>
     <a href="#" id="logout" class="muted">退出</a>
   </div>
 
@@ -86,6 +88,16 @@
     <div class="card">
       <h2>最近提交</h2>
       <div id="recent" class="muted">加载中…</div>
+    </div>
+  </div>
+
+  <div id="modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:50;align-items:center;justify-content:center;padding:16px">
+    <div style="background:#fff;border-radius:14px;max-width:720px;width:100%;max-height:85vh;overflow:auto;padding:18px">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
+        <h2 id="modal-title" style="margin:0;flex:1">AI 深度解析</h2>
+        <button class="btn" id="modal-close">关闭</button>
+      </div>
+      <div id="modal-body" class="muted">生成中…</div>
     </div>
   </div>
 
@@ -205,16 +217,71 @@
         </a>`).join("") || `<p class="muted">暂无待做题</p>`;
     }
 
-    (async () => {
+    function openModal(title) {
+      $("#modal-title").textContent = title || "AI 深度解析";
+      $("#modal-body").innerHTML = "生成中…（大约 5~15 秒）";
+      $("#modal").style.display = "flex";
+    }
+    function closeModal() { $("#modal").style.display = "none"; }
+    $("#modal-close").onclick = closeModal;
+    $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeModal(); });
+
+    $("#wrongbook").addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-analyze]");
+      if (!btn) return;
+      openModal("AI 深度解析");
       try {
-        const me = await api("/api/auth/me");
-        user = me.user;
+        const data = await api(`/api/edu/attempts/${btn.dataset.analyze}/analysis`, { method: "POST", body: {} });
+        $("#modal-body").innerHTML = CME.md(data.analysis || "");
+      } catch (err) {
+        $("#modal-body").innerHTML = `<span class="login-hint">解析失败：${esc(err.message)}</span>`;
+      }
+    });
+
+    async function guestBoot() {
+      $("#auth-link").hidden = false;
+      $("#logout").hidden = true;
+      $("#hello").textContent = "计算机专业课程 AI 学习助教";
+      $("#hello-sub").textContent = "登录后可以提交代码、看错题解析、加入班级、查看掌握度";
+      $("#stats").innerHTML = "";
+      $("#plan-text").textContent = "登录后生成今日学习计划";
+      $("#plan-list").innerHTML = `<p class="muted"><a href="/login">登录</a> 后按掌握度推荐题目</p>`;
+      $("#class-box").innerHTML = `<p class="muted">登录后输入班级码加入班级</p><a class="btn primary" href="/login">登录 / 注册</a>`;
+      $("#wrongbook").innerHTML = "登录后查看错题本与 AI 解析";
+      $("#leaderboard").innerHTML = "登录后查看班级排行";
+      $("#recent").innerHTML = "登录后查看提交记录";
+      const courseData = await api("/api/edu/courses", { noRedirect: true }).catch(() => ({ courses: [] }));
+      courses = courseData.courses || [];
+      await renderContinue();
+    }
+
+    (async () => {
+      let meData = null;
+      try {
+        meData = await api("/api/auth/me", { noRedirect: true });
+      } catch (err) {
+        meData = null;
+      }
+      if (!meData) {
+        await guestBoot();
+        return;
+      }
+      try {
+        user = meData.user;
         $("#who").textContent = user.name;
         $("#hello").textContent = `你好，${user.name}`;
         $("#hello-sub").textContent = user.is_admin ? "教师工作台 · 今天也看一下班级学情" : "今天也把一道题彻底弄懂";
         if (user.is_admin) {
           $("#nav-teacher").hidden = false;
           $("#quick-teacher").hidden = false;
+        }
+        if (user.invite_code) {
+          $("#invite-code").textContent = user.invite_code;
+          $("#invite-chip").hidden = false;
+          $("#invite-chip").onclick = () => {
+            navigator.clipboard?.writeText(user.invite_code);
+            CME.toast("邀请码已复制：" + user.invite_code);
+          };
         }
         const [courseData, profile, classesData] = await Promise.all([
           api("/api/edu/courses"),

@@ -32,6 +32,10 @@ def _user(request: Request) -> dict:
     return user
 
 
+def _user_optional(request: Request) -> dict | None:
+    return getattr(request.state, "user", None)
+
+
 def _teacher(request: Request) -> dict:
     user = _user(request)
     if not user.get("is_admin"):
@@ -88,18 +92,50 @@ class ClassJoinRequest(BaseModel):
 
 class AssignmentCreateRequest(BaseModel):
     title: str
-    exercise_ids: list[int]
+    exercise_ids: list[int] = []
     due_at: float | None = None
+    description: str = ""
+
+
+class CourseCreateRequest(BaseModel):
+    name: str
+    description: str = ""
+    kb_prefix: str = ""
+
+
+class ChapterCreateRequest(BaseModel):
+    course_id: int
+    title: str
+    order_no: int = 0
+    kp_tags: list[str] = []
+
+
+class ExerciseCreateRequest(BaseModel):
+    chapter_id: int
+    type: str
+    title: str
+    stem: str
+    options: list[str] = []
+    answer: str = ""
+    starter_code: str = ""
+    explanation: str = ""
+    difficulty: int = 2
+    kp_tags: list[str] = []
+    source_ref: str = ""
+    sample_tests: list[dict] = []
+    hidden_tests: list[dict] = []
 
 
 @router.get("/courses")
 def list_courses(request: Request):
-    return {"ok": True, "courses": store().list_courses(_user(request)["id"])}
+    user = _user_optional(request)
+    return {"ok": True, "courses": store().list_courses(user["id"] if user else 0)}
 
 
 @router.get("/courses/{course_id}/outline")
 def course_outline(course_id: int, request: Request):
-    outline = store().outline(course_id, _user(request)["id"])
+    user = _user_optional(request)
+    outline = store().outline(course_id, user["id"] if user else 0)
     if not outline:
         raise HTTPException(status_code=404, detail="课程不存在")
     return {"ok": True, "course": outline}
@@ -107,7 +143,7 @@ def course_outline(course_id: int, request: Request):
 
 @router.get("/exercises/{exercise_id}")
 def get_exercise(exercise_id: int, request: Request):
-    _user(request)
+    _user_optional(request)
     exercise = store().get_exercise(exercise_id)
     if not exercise:
         raise HTTPException(status_code=404, detail="题目不存在")
@@ -298,6 +334,55 @@ def _class_access(class_id: int, request: Request) -> tuple[dict, dict, str]:
     return user, cls, role
 
 
+@router.get("/admin/content")
+def admin_content(request: Request):
+    _teacher(request)
+    return {"ok": True, "courses": store().admin_content()}
+
+
+@router.post("/admin/courses")
+def admin_create_course(payload: CourseCreateRequest, request: Request):
+    _teacher(request)
+    name = (payload.name or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="课程名不能为空")
+    return {"ok": True, "course": store().create_course(
+        name, payload.description, payload.kb_prefix)}
+
+
+@router.post("/admin/chapters")
+def admin_create_chapter(payload: ChapterCreateRequest, request: Request):
+    _teacher(request)
+    if not (payload.title or "").strip():
+        raise HTTPException(status_code=400, detail="章节名不能为空")
+    return {"ok": True, "chapter": store().create_chapter(
+        payload.course_id, payload.title.strip(), payload.order_no, payload.kp_tags)}
+
+
+@router.post("/admin/exercises")
+def admin_create_exercise(payload: ExerciseCreateRequest, request: Request):
+    _teacher(request)
+    if payload.type not in ("choice", "fill", "code", "analysis"):
+        raise HTTPException(status_code=400, detail="题型只能是 choice/fill/code/analysis")
+    if not (payload.title or "").strip() or not (payload.stem or "").strip():
+        raise HTTPException(status_code=400, detail="题目标题和题面不能为空")
+    return {"ok": True, "exercise": store().create_exercise(
+        payload.chapter_id, payload.type, payload.title.strip(), payload.stem,
+        options=payload.options, answer=payload.answer,
+        starter_code=payload.starter_code, explanation=payload.explanation,
+        difficulty=payload.difficulty, kp_tags=payload.kp_tags,
+        source_ref=payload.source_ref, sample_tests=payload.sample_tests,
+        hidden_tests=payload.hidden_tests)}
+
+
+@router.delete("/admin/exercises/{exercise_id}")
+def admin_delete_exercise(exercise_id: int, request: Request):
+    _teacher(request)
+    if not store().delete_exercise(exercise_id):
+        raise HTTPException(status_code=404, detail="题目不存在")
+    return {"ok": True}
+
+
 @router.get("/classes/mine")
 def my_classes(request: Request):
     user = _user(request)
@@ -364,11 +449,37 @@ def create_assignment(class_id: int, payload: AssignmentCreateRequest, request: 
     if role != "teacher":
         raise HTTPException(status_code=403, detail="只有教师可以发布作业")
     title = (payload.title or "").strip() or "未命名作业"
-    if not payload.exercise_ids:
-        raise HTTPException(status_code=400, detail="至少选一道题")
+    if not payload.exercise_ids and not (payload.description or "").strip():
+        raise HTTPException(status_code=400, detail="至少选一道题，或写一段作业说明")
     item = store().create_assignment(class_id, title, payload.exercise_ids,
-                                     due_at=payload.due_at, created_by=user["id"])
+                                     due_at=payload.due_at, created_by=user["id"],
+                                     description=(payload.description or "").strip())
     return {"ok": True, "assignment": item}
+
+
+@router.delete("/classes/{class_id}/assignments/{assignment_id}")
+def delete_assignment(class_id: int, assignment_id: int, request: Request):
+    _, _, role = _class_access(class_id, request)
+    if role != "teacher":
+        raise HTTPException(status_code=403, detail="只有教师可以撤回作业")
+    if not store().delete_assignment(class_id, assignment_id):
+        raise HTTPException(status_code=404, detail="作业不存在")
+    return {"ok": True}
+
+
+@router.post("/attempts/{attempt_id}/analysis")
+def analyze_attempt(attempt_id: int, request: Request):
+    user = _user(request)
+    row = store().get_attempt(attempt_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="提交不存在")
+    if row["user_id"] != user["id"] and not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="只能分析自己的提交")
+    exercise = store().get_exercise(row["exercise_id"], include_answer=True)
+    data = agents.deep_analyze(exercise, row)
+    store().record_event(user["id"], "deep_analyze", {"attempt_id": attempt_id})
+    return {"ok": True, "analysis": data["analysis"]}
+
 
 
 @router.get("/classes/{class_id}/assignments")

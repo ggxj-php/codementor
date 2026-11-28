@@ -83,6 +83,16 @@ def main():
         print("缺少 SMOKE_TEACHER_PASSWORD")
         return 2
 
+    guest = requests.Session()
+    for path in ("/login", "/", "/study", "/study/practice/1", "/assistant"):
+        resp = guest.get(f"{BASE}{path}", timeout=20)
+        check(f"游客可打开 {path}", resp.status_code == 200, f"HTTP {resp.status_code}")
+    check("游客可看课程列表", guest.get(f"{BASE}/api/edu/courses", timeout=20).status_code == 200)
+    resp = guest.get(f"{BASE}/class", timeout=20, allow_redirects=False)
+    check("游客进班级要登录", resp.status_code in (302, 303), f"HTTP {resp.status_code}")
+    check("游客不能提交", guest.post(f"{BASE}/api/edu/attempts",
+                                    json={"exercise_id": 1, "answer": "A"}, timeout=20).status_code == 401)
+
     student = login(STUDENT, STUDENT_PW)
     teacher = login(TEACHER, TEACHER_PW)
 
@@ -91,7 +101,11 @@ def main():
         check(f"{path} 是 HTML", "text/html" in resp.headers.get("content-type", ""))
 
     get(teacher, "/teacher", "教师可打开 /teacher")
-    get(student, "/api/auth/me", "当前用户")
+    get(teacher, "/admin", "教师可打开 /admin 新后台")
+    get(teacher, "/api/edu/admin/content", "后台内容树")
+    me = get(student, "/api/auth/me", "当前用户").json()["user"]
+    check("能拿到邀请码", bool(me.get("invite_code")), str(me.get("invite_code")))
+    check("邀请码可复制", len(me.get("invite_code") or "") >= 4)
     courses = get(student, "/api/edu/courses", "课程列表").json()
     check("有课程", len(courses.get("courses") or []) >= 1)
     course_id = courses["courses"][0]["id"]
@@ -118,6 +132,10 @@ def main():
     check("Grader 无工具标签", "<tool_" not in (fail.get("evidence") or ""))
     attempt_id = fail.get("attempt_id")
     get(student, f"/api/edu/attempts/{attempt_id}", "提交详情")
+    analysis = post(student, f"/api/edu/attempts/{attempt_id}/analysis", {},
+                    "AI 深度解析", timeout=180).json()
+    check("深度解析有正文", len((analysis.get("analysis") or "")) > 100,
+          str(len(analysis.get("analysis") or "")))
 
     for level in (1, 2, 3):
         hint = post(student, "/api/edu/hint", {"exercise_id": exercise_id, "level": level},
@@ -135,6 +153,18 @@ def main():
     get(student, f"/api/edu/classes/{class_id}", "班级详情")
     get(student, f"/api/edu/classes/{class_id}/assignments", "班级作业")
     get(student, f"/api/edu/classes/{class_id}/leaderboard", "班级排行")
+
+    # 自由作业 + 撤回
+    free = post(teacher, f"/api/edu/classes/{class_id}/assignments",
+                {"title": "冒烟自由作业", "exercise_ids": [],
+                 "description": "阅读材料：任意内容"}, "教师发自由作业", timeout=30).json()
+    free_id = free["assignment"]["id"]
+    student_assignments = get(student, f"/api/edu/classes/{class_id}/assignments", "学生看作业").json()["assignments"]
+    check("学生能看到自由作业", any(a["id"] == free_id for a in student_assignments))
+    withdrawn = teacher.delete(f"{BASE}/api/edu/classes/{class_id}/assignments/{free_id}", timeout=20)
+    check("教师撤回作业", withdrawn.status_code == 200)
+    after = get(student, f"/api/edu/classes/{class_id}/assignments", "撤回后学生看作业").json()["assignments"]
+    check("撤回后学生看不到", all(a["id"] != free_id for a in after))
     get(student, "/api/edu/teacher/classes", "学生访问教师接口应 403", expect=403)
 
     for path in ("/api/edu/teacher/classes", f"/api/edu/teacher/classes/{class_id}/overview",

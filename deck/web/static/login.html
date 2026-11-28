@@ -1,251 +1,215 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#5b6b8c">
-<title>登录 · Agent Deck</title>
-<link rel="icon" href="/static/avatar.jpg" id="auth-icon">
-<link rel="stylesheet" href="/static/style.css">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>登录 · 码上学 CodeMentor</title>
+  <style>
+    :root { --blue:#2f6be6; --ink:#1f2a37; --sub:#5b6b7a; --line:#e3e8f0; --bg:#f4f6fb; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink);
+      font-family: -apple-system, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+      display: flex; align-items: center; justify-content: center; padding: 24px 14px;
+    }
+    .auth-shell { width: 100%; max-width: 880px; display: grid; grid-template-columns: 1.05fr 0.95fr; background: #fff; border: 1px solid var(--line); border-radius: 20px; overflow: hidden; }
+    .brand-panel { background: linear-gradient(150deg, #eaf1ff 0%, #ffffff 70%); padding: 40px 34px; display: flex; flex-direction: column; justify-content: space-between; }
+    .logo { width: 46px; height: 46px; border-radius: 13px; background: var(--blue); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 20px; }
+    .brand-panel h1 { font-size: 28px; margin: 22px 0 8px; }
+    .brand-panel p { color: var(--sub); line-height: 1.7; margin: 0; }
+    .brand-points { margin-top: 26px; display: grid; gap: 10px; }
+    .brand-points div { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 13px; color: var(--sub); }
+    .brand-points b { color: var(--ink); display: block; margin-bottom: 2px; }
+    .form-panel { padding: 34px 30px; }
+    .form-panel h2 { margin: 0 0 4px; font-size: 22px; }
+    .form-panel .sub { color: var(--sub); font-size: 13px; margin: 0 0 18px; }
+    .tabs { display: flex; gap: 8px; background: #f1f4fa; border-radius: 12px; padding: 4px; margin-bottom: 18px; }
+    .tabs button { flex: 1; border: none; background: transparent; padding: 9px; border-radius: 9px; cursor: pointer; font-size: 14px; color: var(--sub); }
+    .tabs button.on { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 1px 4px rgba(31,42,55,.08); }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 13px; color: var(--sub); margin-bottom: 5px; }
+    .field input { width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 15px; outline: none; }
+    .field input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(47,107,230,.12); }
+    .captcha-row { display: flex; gap: 10px; }
+    .captcha-row input { flex: 1; }
+    .captcha-row img { width: 120px; height: 44px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; background: #fff; }
+    .submit { width: 100%; border: none; background: var(--blue); color: #fff; border-radius: 10px; padding: 12px; font-size: 15px; cursor: pointer; margin-top: 6px; }
+    .submit:disabled { opacity: .55; cursor: not-allowed; }
+    .msg { min-height: 20px; color: #c0392b; font-size: 13px; margin: 10px 0 0; }
+    .msg.ok { color: #1f9d55; }
+    .foot { display: flex; justify-content: space-between; font-size: 13px; color: var(--sub); margin-top: 14px; }
+    .foot a { color: var(--blue); text-decoration: none; }
+    .invite-tip { font-size: 12px; color: var(--sub); margin-top: -4px; }
+    .invite-tip b { color: var(--ink); }
+    @media (max-width: 760px) {
+      .auth-shell { grid-template-columns: 1fr; }
+      .brand-panel { padding: 24px 22px; }
+      .brand-points { display: none; }
+      .form-panel { padding: 24px 20px; }
+    }
+  </style>
 </head>
-<body class="auth-body">
-
-<main class="auth-card">
-  <img class="auth-avatar" src="/static/avatar.jpg" alt="头像" id="auth-avatar">
-  <h1 class="auth-title" id="auth-title">Agent Deck</h1>
-  <p class="auth-sub" id="auth-sub">先登录才能开始聊天喵</p>
-
-  <div class="auth-tabs" role="tablist">
-    <button type="button" class="auth-tab on" id="tab-login" role="tab">登录</button>
-    <button type="button" class="auth-tab" id="tab-register" role="tab">用邀请码注册</button>
-  </div>
-
-  <!-- 登录：只有用户名 + 密码，完全不涉及邀请码 -->
-  <form id="login-form" class="auth-form" autocomplete="on">
-    <label class="auth-field">
-      <span>用户名</span>
-      <input id="login-name" name="username" type="text" autocomplete="username"
-             minlength="3" maxlength="20" required placeholder="3~20 个字">
-    </label>
-    <label class="auth-field">
-      <span>密码</span>
-      <input id="login-password" name="password" type="password"
-             autocomplete="current-password" minlength="8" required placeholder="至少 8 位">
-    </label>
-    <button type="submit" class="auth-submit" id="login-submit">登录</button>
-  </form>
-
-  <!-- 注册：用户名 + 密码 + 邀请码 + 图形验证码 -->
-  <form id="register-form" class="auth-form" autocomplete="off" hidden>
-    <label class="auth-field">
-      <span>用户名</span>
-      <input id="reg-name" type="text" minlength="3" maxlength="20" required
-             placeholder="3~20 个字">
-    </label>
-    <label class="auth-field">
-      <span>密码</span>
-      <input id="reg-password" type="password" autocomplete="new-password"
-             minlength="8" required placeholder="至少 8 位">
-    </label>
-    <label class="auth-field">
-      <span>邀请码</span>
-      <input id="reg-invite" type="text" maxlength="16" required
-             placeholder="找已经在用的人要一个" id="reg-invite">
-    </label>
-    <label class="auth-field">
-      <span>图形验证码（点图换一张）</span>
-      <div class="auth-captcha">
-        <input id="reg-captcha" type="text" maxlength="6" required
-               autocomplete="off" placeholder="图里的 4 个字">
-        <img id="captcha-img" alt="图形验证码" title="点一下换一张">
+<body>
+  <main class="auth-shell">
+    <section class="brand-panel">
+      <div>
+        <div class="logo">码</div>
+        <h1>码上学 CodeMentor</h1>
+        <p>计算机专业核心课程的 AI 学习助教：讲题、判题、错因、掌握度、班级看板。</p>
+        <div class="brand-points">
+          <div><b>苏格拉底式讲题</b>先问思路，再分级提示</div>
+          <div><b>代码判题</b>华为云函数沙箱运行隐藏用例</div>
+          <div><b>班级管理</b>教师发布作业，学生看进度</div>
+        </div>
       </div>
-    </label>
-    <button type="submit" class="auth-submit" id="reg-submit">注册并登录</button>
-  </form>
+      <p style="font-size:12px;color:#8a97a6;margin-top:24px">华为 ICT 大赛 2026-2027 · 创新赛赛题 1</p>
+    </section>
 
-  <p class="auth-msg" id="auth-msg" hidden></p>
-</main>
+    <section class="form-panel">
+      <h2 id="form-title">登录</h2>
+      <p class="sub" id="form-sub">登录后提交代码、查看错题解析和班级进度</p>
 
-<script>
-(function () {
-  'use strict';
+      <div class="tabs">
+        <button type="button" class="on" id="tab-login">登录</button>
+        <button type="button" id="tab-register">注册</button>
+      </div>
 
-  const tabLoginEl = document.getElementById('tab-login');
-  const tabRegisterEl = document.getElementById('tab-register');
-  const loginFormEl = document.getElementById('login-form');
-  const registerFormEl = document.getElementById('register-form');
-  const loginSubmitEl = document.getElementById('login-submit');
-  const regSubmitEl = document.getElementById('reg-submit');
-  const captchaImgEl = document.getElementById('captcha-img');
-  const msgEl = document.getElementById('auth-msg');
+      <form id="login-form">
+        <div class="field">
+          <label>用户名</label>
+          <input id="login-name" autocomplete="username" placeholder="3~20 个字" required />
+        </div>
+        <div class="field">
+          <label>密码</label>
+          <input id="login-password" type="password" autocomplete="current-password" placeholder="至少 8 位" required />
+        </div>
+        <button class="submit" id="login-submit" type="submit">登录</button>
+      </form>
 
-  let captchaId = '';
+      <form id="register-form" hidden>
+        <div class="field">
+          <label>用户名</label>
+          <input id="reg-name" autocomplete="username" placeholder="3~20 个字" required />
+        </div>
+        <div class="field">
+          <label>密码</label>
+          <input id="reg-password" type="password" autocomplete="new-password" placeholder="至少 8 位" required />
+        </div>
+        <div class="field">
+          <label>邀请码</label>
+          <input id="reg-invite" placeholder="找老师或已注册同学要" required />
+          <p class="invite-tip">邀请码是<b>注册用的</b>，不是班级码；班级码在登录后首页/班级页加入时使用。</p>
+        </div>
+        <div class="field">
+          <label>图形验证码</label>
+          <div class="captcha-row">
+            <input id="reg-captcha" placeholder="输入图里的字" required />
+            <img id="captcha-img" alt="图形验证码" title="点一下换一张" />
+          </div>
+        </div>
+        <button class="submit" id="reg-submit" type="submit">注册并登录</button>
+      </form>
 
-  /* 登录页也跟身份卡走：标题、头像、名字、欢迎语、网页图标、主题色都从 /api/persona 拿 */
-  function mixColor(hex, target, ratio) {
-    const value = String(hex || '').replace('#', '');
-    if (value.length !== 6) return hex;
-    const num = parseInt(value, 16);
-    const base = [(num >> 16) & 255, (num >> 8) & 255, num & 255];
-    const to = target === 'white' ? 255 : 0;
-    const out = base.map((v) => Math.round(v + (to - v) * ratio));
-    return '#' + out.map((n) => n.toString(16).padStart(2, '0')).join('');
-  }
+      <p class="msg" id="msg"></p>
+      <div class="foot">
+        <a href="/">← 先随便逛逛</a>
+        <a href="/study">课程中心</a>
+      </div>
+    </section>
+  </main>
 
-  function applyPersonaBranding(info) {
-    if (!info) return;
-    const name = info.name || 'Agent';
-    document.title = `登录 · ${name}`;
-    const titleEl = document.getElementById('auth-title');
-    if (titleEl) titleEl.textContent = name;
-    const avatarEl = document.getElementById('auth-avatar');
-    if (avatarEl && info.avatar) {
-      avatarEl.src = info.avatar;
-      avatarEl.alt = name;
+  <script>
+    const $ = (s) => document.querySelector(s);
+    const params = new URLSearchParams(location.search);
+    const next = params.get("next") || "/";
+    let captchaId = "";
+    let mode = "login";
+
+    function setMode(value) {
+      mode = value;
+      $("#tab-login").classList.toggle("on", value === "login");
+      $("#tab-register").classList.toggle("on", value === "register");
+      $("#login-form").hidden = value !== "login";
+      $("#register-form").hidden = value !== "register";
+      $("#form-title").textContent = value === "login" ? "登录" : "注册";
+      $("#form-sub").textContent = value === "login"
+        ? "登录后提交代码、查看错题解析和班级进度"
+        : "用邀请码注册；注册后在首页输入班级码加入班级";
+      msg("");
+      if (value === "register") refreshCaptcha();
     }
-    const subEl = document.getElementById('auth-sub');
-    if (subEl) subEl.textContent = `先登录才能跟${name}聊天`;
-    const inviteEl = document.getElementById('reg-invite');
-    if (inviteEl && info.user_name) {
-      inviteEl.placeholder = `找已经在用的${info.user_name}要一个`;
+
+    function msg(text, ok) {
+      const el = $("#msg");
+      el.textContent = text || "";
+      el.className = "msg" + (ok ? " ok" : "");
     }
-    if (info.icon) {
-      // 和聊天页一样：删旧 link 再建新的，绕开浏览器图标缓存
-      const full = info.icon + (info.icon.includes('?') ? '&' : '?') + 'v=' + Date.now();
-      document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"]').forEach((n) => n.remove());
-      const link = document.createElement('link');
-      link.rel = 'icon';
-      link.href = full;
-      document.head.appendChild(link);
-    }
-    if (/^#[0-9a-fA-F]{6}$/.test(info.theme || '')) {
-      const root = document.documentElement.style;
-      root.setProperty('--pink', mixColor(info.theme, 'white', 0.25));
-      root.setProperty('--pink-dark', info.theme);
-      root.setProperty('--pink-deep', mixColor(info.theme, 'black', 0.3));
-      root.setProperty('--pink-pale', mixColor(info.theme, 'white', 0.45));
-      root.setProperty('--pink-mist', mixColor(info.theme, 'white', 0.78));
-      root.setProperty('--bg', mixColor(info.theme, 'white', 0.93));
-      root.setProperty('--line', mixColor(info.theme, 'white', 0.7));
-      const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.content = info.theme;
-    }
-  }
 
-  fetch('/api/persona', { cache: 'no-store' })
-    .then((resp) => (resp.ok ? resp.json() : null))
-    .then((info) => { if (info) applyPersonaBranding(info); })
-    .catch(() => { /* 拿不到就用内置文案，不影响登录 */ });
-
-  function showMsg(text, ok) {
-    msgEl.hidden = !text;
-    msgEl.textContent = text || '';
-    msgEl.classList.toggle('ok', Boolean(ok));
-  }
-
-  function setMode(register) {
-    tabLoginEl.classList.toggle('on', !register);
-    tabRegisterEl.classList.toggle('on', register);
-    loginFormEl.hidden = register;
-    registerFormEl.hidden = !register;
-    showMsg('');
-    if (register) {
-      refreshCaptcha();
-      document.getElementById('reg-name').focus();
-    } else {
-      document.getElementById('login-name').focus();
-    }
-  }
-
-  async function refreshCaptcha() {
-    try {
-      const resp = await fetch('/api/auth/captcha', { cache: 'no-store' });
-      if (!resp.ok) throw new Error('验证码服务忙');
-      const data = await resp.json();
-      captchaId = data.id;
-      captchaImgEl.src = data.image;
-      document.getElementById('reg-captcha').value = '';
-    } catch (err) {
-      captchaId = '';
-      showMsg('验证码加载失败，点图重试');
-    }
-  }
-
-  tabLoginEl.addEventListener('click', () => setMode(false));
-  tabRegisterEl.addEventListener('click', () => setMode(true));
-  captchaImgEl.addEventListener('click', refreshCaptcha);
-
-  async function post(url, payload, button) {
-    button.disabled = true;
-    showMsg('');
-    try {
-      const resp = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      let data = null;
-      try { data = await resp.json(); } catch (err) { data = null; }
-      if (!resp.ok) {
-        showMsg((data && data.detail) || ('失败了（' + resp.status + '）'));
-        button.disabled = false;
-        return false;
+    async function refreshCaptcha() {
+      try {
+        const resp = await fetch("/api/auth/captcha", { cache: "no-store" });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || "验证码加载失败");
+        captchaId = data.id;
+        $("#captcha-img").src = data.image;
+      } catch (err) {
+        msg(err.message);
       }
-      const next = new URLSearchParams(location.search).get('next') || '/';
-      location.replace(next.startsWith('/') ? next : '/');
-      return true;
-    } catch (err) {
-      showMsg('连不上服务器：' + (err && err.message ? err.message : err));
-      button.disabled = false;
-      return false;
     }
-  }
+    $("#captcha-img").onclick = refreshCaptcha;
 
-  // 登录：只发用户名和密码，没有邀请码
-  loginFormEl.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const name = document.getElementById('login-name').value.trim();
-    const password = document.getElementById('login-password').value;
-    if (!name || !password) {
-      showMsg('用户名和密码都得填');
-      return;
-    }
-    post('/api/auth/login', { name, password }, loginSubmitEl);
-  });
-
-  // 注册：邀请码 + 图形验证码都要
-  registerFormEl.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const name = document.getElementById('reg-name').value.trim();
-    const password = document.getElementById('reg-password').value;
-    const invite = document.getElementById('reg-invite').value.trim();
-    const captcha = document.getElementById('reg-captcha').value.trim();
-    if (!name || !password) {
-      showMsg('用户名和密码都得填');
-      return;
-    }
-    if (!invite) {
-      showMsg('要填邀请码');
-      return;
-    }
-    if (!captcha) {
-      showMsg('要填图形验证码');
-      return;
-    }
-    post('/api/auth/register',
-      { name, password, invite, captcha_id: captchaId, captcha },
-      regSubmitEl).then((ok) => {
-        if (!ok) refreshCaptcha();   // 验证码一次一用，失败了换一张
+    async function post(url, body) {
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
       });
-  });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data.detail || data.error || "请求失败");
+      return data;
+    }
 
-  // 已经是登录状态就直接进聊天页
-  fetch('/api/auth/me', { cache: 'no-store' })
-    .then((resp) => { if (resp.ok) location.replace('/'); })
-    .catch(() => {});
+    $("#login-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = $("#login-submit");
+      btn.disabled = true;
+      msg("");
+      try {
+        await post("/api/auth/login", { name: $("#login-name").value.trim(), password: $("#login-password").value });
+        location.href = next;
+      } catch (err) {
+        msg(err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    };
 
-  document.getElementById('login-name').focus();
-})();
-</script>
+    $("#register-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = $("#reg-submit");
+      btn.disabled = true;
+      msg("");
+      try {
+        await post("/api/auth/register", {
+          name: $("#reg-name").value.trim(),
+          password: $("#reg-password").value,
+          invite: $("#reg-invite").value.trim().toUpperCase(),
+          captcha_id: captchaId,
+          captcha: $("#reg-captcha").value.trim(),
+        });
+        location.href = next;
+      } catch (err) {
+        msg(err.message);
+        refreshCaptcha();
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    $("#tab-login").onclick = () => setMode("login");
+    $("#tab-register").onclick = () => setMode("register");
+    if (params.get("mode") === "register") setMode("register");
+    else setMode("login");
+  </script>
 </body>
 </html>

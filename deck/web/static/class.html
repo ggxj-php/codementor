@@ -102,6 +102,7 @@
 
         html += `<div class="card"><h2>发布作业</h2>
           <input id="asg-title" placeholder="作业标题，如 第 3 章 树与二叉树练习" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:9px;margin-bottom:8px" />
+          <textarea id="asg-desc" placeholder="作业说明（可选）：想发点新内容、阅读材料、讨论题，写在这里" style="width:100%;min-height:70px;padding:9px;border:1px solid var(--line);border-radius:9px;margin-bottom:8px"></textarea>
           <div id="asg-exercises" class="muted">加载题目中…</div>
           <p><button class="btn primary" id="asg-create">发布作业</button></p></div>`;
       }
@@ -137,6 +138,7 @@
       try {
         await api(`/api/edu/classes/${selectedId}/assignments`, { method: "POST", body: {
           title: $("#asg-title").value.trim() || "第 3 章练习", exercise_ids: ids,
+          description: $("#asg-desc").value.trim(),
         }});
         toast("作业已发布"); loadDetail();
       } catch (err) { toast(err.message); }
@@ -149,12 +151,26 @@
         <div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px">
           <b>${esc(a.title)}</b>
           <span class="muted">· ${a.total} 题</span>
+          ${a.description ? `<div class="muted" style="margin-top:6px;white-space:pre-wrap">${esc(a.description)}</div>` : ""}
           ${isTeacher
-            ? `<span class="chip">完成 ${a.completed_students}/${a.student_count}</span>`
+            ? `<span class="chip">完成 ${a.completed_students}/${a.student_count}</span>
+               <button class="btn" data-withdraw="${a.id}" style="padding:4px 9px;font-size:12px;margin-left:6px">撤回</button>`
             : `<div class="progress" style="margin-top:6px"><i style="width:${Math.round((a.percent || 0) * 100)}%"></i></div>
                <span class="muted">进度 ${a.passed}/${a.total}</span>`}
           <div class="muted" style="margin-top:6px">${(a.exercises || []).map((e) => `#${e.id} ${esc(e.title)}`).join(" · ")}</div>
         </div>`).join("");
+      if (isTeacher) {
+        box.querySelectorAll("[data-withdraw]").forEach((btn) => {
+          btn.onclick = async () => {
+            if (!confirm("撤回这份作业？学生端会立即看不到。")) return;
+            try {
+              await api(`/api/edu/classes/${selectedId}/assignments/${btn.dataset.withdraw}`, { method: "DELETE" });
+              toast("作业已撤回");
+              loadDetail();
+            } catch (err) { toast(err.message); }
+          };
+        });
+      }
     }
 
     async function boot() {

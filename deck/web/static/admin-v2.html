@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>码上学 · 管理后台</title>
+  <link rel="stylesheet" href="/static/edu.css" />
+  <style>
+    .admin-tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+    .admin-tabs button { border:1px solid var(--line); background:#fff; border-radius:10px; padding:8px 14px; cursor:pointer; }
+    .admin-tabs button.active { background:#eef3ff; border-color:#b9cdfb; color:#2f5fd0; font-weight:600; }
+    .admin-panel { display:none; }
+    .admin-panel.active { display:block; }
+    .form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+    .form-grid input, .form-grid textarea, .form-grid select { width:100%; padding:9px; border:1px solid var(--line); border-radius:9px; font-family:inherit; }
+    .form-grid textarea { min-height:80px; grid-column:span 2; }
+    .form-grid .span2 { grid-column:span 2; }
+    @media (max-width:720px){ .form-grid { grid-template-columns:1fr; } .form-grid textarea, .form-grid .span2 { grid-column:span 1; } }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <span class="brand">码上学 · 管理后台</span>
+    <a class="nav-link" href="/">返回前台</a>
+    <a class="nav-link" href="/teacher">教师看板</a>
+    <span class="spacer"></span>
+    <span class="muted" id="who"></span>
+    <a href="#" id="logout" class="muted">退出</a>
+  </div>
+
+  <div class="wrap">
+    <div class="admin-tabs">
+      <button data-tab="overview" class="active">概览</button>
+      <button data-tab="content">课程内容</button>
+      <button data-tab="classes">班级</button>
+      <button data-tab="users">用户</button>
+      <button data-tab="services">云服务</button>
+    </div>
+
+    <section class="admin-panel active" id="panel-overview">
+      <div class="card"><h2>运行概览</h2><div class="metric" id="overview-metrics">加载中…</div></div>
+      <div class="card"><h2>云服务状态</h2><div id="overview-cloud" class="muted">检查中…</div></div>
+    </section>
+
+    <section class="admin-panel" id="panel-content">
+      <div class="card"><h2>课程 / 章节 / 题目</h2><div id="content-tree" class="muted">加载中…</div></div>
+      <div class="card">
+        <h2>新建课程</h2>
+        <div class="form-grid">
+          <input id="course-name" placeholder="课程名，如 操作系统" />
+          <input id="course-desc" placeholder="一句话介绍（可选）" />
+          <button class="btn primary span2" id="course-create">创建课程</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>新建章节</h2>
+        <div class="form-grid">
+          <select id="chapter-course"></select>
+          <input id="chapter-title" placeholder="章节名，如 第 4 章 图" />
+          <input id="chapter-order" type="number" placeholder="排序（可选）" />
+          <input id="chapter-kps" placeholder="知识点标签，逗号分隔" />
+          <button class="btn primary span2" id="chapter-create">创建章节</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>新建题目</h2>
+        <div class="form-grid">
+          <select id="exercise-chapter"></select>
+          <select id="exercise-type">
+            <option value="choice">选择题</option>
+            <option value="fill">填空题</option>
+            <option value="analysis">综合题</option>
+            <option value="code">编程题</option>
+          </select>
+          <input id="exercise-title" placeholder="题目标题" />
+          <input id="exercise-kps" placeholder="知识点标签，逗号分隔" />
+          <textarea id="exercise-stem" placeholder="题面（Markdown）"></textarea>
+          <input id="exercise-options" placeholder="选择题选项，用 | 分隔，如 A.1|B.2|C.3|D.4" class="span2" />
+          <input id="exercise-answer" placeholder="标准答案（选择题填 A；填空题填答案）" class="span2" />
+          <button class="btn primary span2" id="exercise-create">创建题目</button>
+        </div>
+        <p class="muted">编程题的隐藏用例需要在数据库/后续题库工具里补；这里先支持选择题、填空题、综合题。</p>
+      </div>
+    </section>
+
+    <section class="admin-panel" id="panel-classes">
+      <div class="card"><h2>我的班级</h2><div id="class-list" class="muted">加载中…</div></div>
+    </section>
+
+    <section class="admin-panel" id="panel-users">
+      <div class="card"><h2>用户</h2><div id="user-list" class="muted">加载中…</div></div>
+    </section>
+
+    <section class="admin-panel" id="panel-services">
+      <div class="card"><h2>华为云服务</h2><div id="service-list" class="muted">加载中…</div></div>
+      <div class="card"><h2>模型配置</h2><p class="muted">模型地址、模型名、Key 由服务器环境变量统一配置（不在此页面展示 Key）。</p><div id="model-info" class="muted"></div></div>
+    </section>
+  </div>
+
+  <script src="/static/edu.js"></script>
+  <script>
+    const { $, $$, api, esc } = CME;
+    let content = [];
+
+    function switchTab(name) {
+      $$(".admin-tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+      $$(".admin-panel").forEach((p) => p.classList.toggle("active", p.id === "panel-" + name));
+      if (name === "content") loadContent();
+      if (name === "classes") loadClasses();
+      if (name === "users") loadUsers();
+      if (name === "services") loadServices();
+    }
+    $$(".admin-tabs button").forEach((b) => { b.onclick = () => switchTab(b.dataset.tab); });
+
+    $("#logout").onclick = async (e) => {
+      e.preventDefault();
+      try { await api("/api/auth/logout", { method: "POST", body: {} }); } catch (err) {}
+      location.href = "/login";
+    };
+
+    async function loadOverview() {
+      try {
+        const [users, classes, health] = await Promise.all([
+          api("/api/admin/users?size=1"),
+          api("/api/edu/classes/mine"),
+          api("/api/edu/health"),
+        ]);
+        const cls = classes.classes || [];
+        const submissions = cls.reduce((sum, c) => sum + (c.total_submissions || 0), 0);
+        $("#overview-metrics").innerHTML = `
+          <div><span class="muted">用户</span><b>${users.total || 0}</b></div>
+          <div><span class="muted">班级</span><b>${cls.length}</b></div>
+          <div><span class="muted">课程</span><b>${content.length || "—"}</b></div>
+          <div><span class="muted">服务</span><b>${Object.values(health.services || {}).filter((s) => s.ok !== false).length}/5</b></div>`;
+        renderCloud(health.services, "#overview-cloud");
+      } catch (err) {
+        $("#overview-metrics").textContent = "加载失败：" + err.message;
+      }
+    }
+
+    function renderCloud(services, selector) {
+      const names = { model: "ModelArts Studio", db: "数据库", obs: "OBS", functiongraph: "FunctionGraph", lts: "LTS" };
+      $(selector).innerHTML = Object.entries(names).map(([key, label]) => {
+        const svc = services[key] || {};
+        const ok = svc.ok !== undefined ? svc.ok : svc.configured;
+        return `<span class="chip" style="${ok ? "" : "background:#ffe8e8;color:#b91c1c"}">${label} ${ok ? "ok" : "异常"}</span>`;
+      }).join(" ");
+    }
+
+    async function loadContent() {
+      const data = await api("/api/edu/admin/content");
+      content = data.courses || [];
+      const tree = $("#content-tree");
+      tree.innerHTML = content.map((c) => `
+        <div style="margin:10px 0">
+          <b>${esc(c.name)}</b> <span class="muted">课程 #${c.id}</span>
+          ${(c.chapters || []).map((ch) => `
+            <div style="margin:6px 0 6px 16px">
+              <span>${esc(ch.title)}</span> <span class="muted">章节 #${ch.id}</span>
+              <div class="muted" style="margin-left:12px">${(ch.exercises || []).map((ex) => `#${ex.id} ${esc(ex.title)}（${esc(ex.type)}）`).join(" · ") || "暂无题目"}</div>
+            </div>`).join("")}
+        </div>`).join("") || `<p class="muted">还没有课程</p>`;
+      $("#chapter-course").innerHTML = content.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+      const chapters = [];
+      content.forEach((c) => (c.chapters || []).forEach((ch) => chapters.push({ id: ch.id, title: `${c.name} / ${ch.title}` })));
+      $("#exercise-chapter").innerHTML = chapters.map((ch) => `<option value="${ch.id}">${esc(ch.title)}</option>`).join("");
+    }
+
+    async function loadClasses() {
+      const data = await api("/api/edu/classes/mine");
+      const list = data.classes || [];
+      $("#class-list").innerHTML = list.length ? `<table><thead><tr><th>班级</th><th>学生</th><th>班级码</th><th></th></tr></thead><tbody>` +
+        list.map((c) => `<tr><td>${esc(c.name)}</td><td>${c.student_count}</td><td>${esc(c.invite_code || "")}</td>
+          <td><a href="/class?id=${c.id}">管理作业</a> · <a href="/teacher">看板</a></td></tr>`).join("") +
+        "</tbody></table>" : "还没有班级，去前台 /class 创建。";
+    }
+
+    async function loadUsers() {
+      const data = await api("/api/admin/users?size=50");
+      $("#user-list").innerHTML = `<table><thead><tr><th>ID</th><th>名字</th><th>角色</th><th>邀请码</th></tr></thead><tbody>` +
+        (data.users || []).map((u) => `<tr><td>${u.id}</td><td>${esc(u.name)}</td><td>${u.is_admin ? "教师/管理员" : "学生"}</td><td>${esc(u.invite_code || "")}</td></tr>`).join("") +
+        "</tbody></table>";
+    }
+
+    async function loadServices() {
+      const data = await api("/api/edu/health");
+      renderCloud(data.services, "#service-list");
+      $("#model-info").textContent = `模型：${data.services.model.model || "-"} · 地址：${data.services.model.base_url_set ? "已配置" : "未配置"}`;
+    }
+
+    $("#course-create").onclick = async () => {
+      try {
+        await api("/api/edu/admin/courses", { method: "POST", body: {
+          name: $("#course-name").value.trim(), description: $("#course-desc").value.trim(),
+        }});
+        $("#course-name").value = ""; $("#course-desc").value = "";
+        loadContent(); CME.toast("课程已创建");
+      } catch (err) { CME.toast(err.message); }
+    };
+    $("#chapter-create").onclick = async () => {
+      try {
+        await api("/api/edu/admin/chapters", { method: "POST", body: {
+          course_id: Number($("#chapter-course").value),
+          title: $("#chapter-title").value.trim(),
+          order_no: Number($("#chapter-order").value) || 0,
+          kp_tags: $("#chapter-kps").value.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
+        }});
+        $("#chapter-title").value = "";
+        loadContent(); CME.toast("章节已创建");
+      } catch (err) { CME.toast(err.message); }
+    };
+    $("#exercise-create").onclick = async () => {
+      const type = $("#exercise-type").value;
+      const options = type === "choice"
+        ? $("#exercise-options").value.split("|").map((s) => s.trim()).filter(Boolean) : [];
+      try {
+        await api("/api/edu/admin/exercises", { method: "POST", body: {
+          chapter_id: Number($("#exercise-chapter").value),
+          type,
+          title: $("#exercise-title").value.trim(),
+          stem: $("#exercise-stem").value.trim(),
+          options,
+          answer: $("#exercise-answer").value.trim(),
+          kp_tags: $("#exercise-kps").value.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
+        }});
+        $("#exercise-title").value = ""; $("#exercise-stem").value = ""; $("#exercise-answer").value = "";
+        loadContent(); CME.toast("题目已创建");
+      } catch (err) { CME.toast(err.message); }
+    };
+
+    (async () => {
+      try {
+        const me = await api("/api/auth/me", { noRedirect: true });
+        if (!me.user.is_admin) { location.href = "/"; return; }
+        $("#who").textContent = me.user.name + "（教师）";
+        await loadContent();
+        await loadOverview();
+      } catch (err) {
+        location.href = "/login?next=/admin";
+      }
+    })();
+  </script>
+</body>
+</html>

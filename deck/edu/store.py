@@ -104,6 +104,9 @@ class EduStore:
         enroll_cols = {row["name"] for row in conn.execute("PRAGMA table_info(enrollments)")}
         if "joined_at" not in enroll_cols:
             conn.execute("ALTER TABLE enrollments ADD COLUMN joined_at REAL")
+        asg_cols = {row["name"] for row in conn.execute("PRAGMA table_info(assignments)")}
+        if "description" not in asg_cols:
+            conn.execute("ALTER TABLE assignments ADD COLUMN description TEXT")
         for row in conn.execute("SELECT id FROM classes WHERE invite_code IS NULL OR invite_code = ''"):
             conn.execute("UPDATE classes SET invite_code = ? WHERE id = ?",
                          (_new_class_code(conn), row["id"]))
@@ -657,17 +660,94 @@ class EduStore:
                 })
             return result
 
+    # ---------- 内容管理（教师后台） ----------
+
+    def admin_content(self) -> list:
+        with self.conn() as conn:
+            result = []
+            for course in conn.execute("SELECT * FROM courses ORDER BY id"):
+                item = dict(course)
+                item["chapters"] = []
+                for chapter in conn.execute(
+                    "SELECT * FROM chapters WHERE course_id = ? ORDER BY order_no, id", (course["id"],)
+                ):
+                    ch = dict(chapter)
+                    ch["exercises"] = [dict(r) for r in conn.execute(
+                        "SELECT id, type, title, difficulty, kp_tags FROM exercises "
+                        "WHERE chapter_id = ? ORDER BY id", (chapter["id"],))]
+                    item["chapters"].append(ch)
+                result.append(item)
+            return result
+
+    def create_course(self, name: str, description: str = "", kb_prefix: str = "") -> dict:
+        with self.conn() as conn:
+            cur = conn.execute(
+                "INSERT INTO courses(name, description, kb_prefix) VALUES (?,?,?)",
+                (name, description, kb_prefix),
+            )
+            return {"id": int(cur.lastrowid), "name": name, "description": description}
+
+    def create_chapter(self, course_id: int, title: str, order_no: int = 0,
+                       kp_tags: list | None = None) -> dict:
+        with self.conn() as conn:
+            cur = conn.execute(
+                "INSERT INTO chapters(course_id, title, order_no, kp_tags) VALUES (?,?,?,?)",
+                (course_id, title, int(order_no or 0), _dumps(kp_tags or [])),
+            )
+            return {"id": int(cur.lastrowid), "course_id": course_id, "title": title}
+
+    def create_exercise(self, chapter_id: int, type_: str, title: str, stem: str,
+                        options: list | None = None, answer: str = "",
+                        starter_code: str = "", explanation: str = "",
+                        difficulty: int = 2, kp_tags: list | None = None,
+                        source_ref: str = "", sample_tests: list | None = None,
+                        hidden_tests: list | None = None) -> dict:
+        item = {
+            "id": 0, "type": type_, "title": title, "stem": stem,
+            "options": options or [], "answer": answer,
+            "starter_code": starter_code, "explanation": explanation,
+            "difficulty": int(difficulty or 2), "kp_tags": kp_tags or [],
+            "source_ref": source_ref,
+            "sample_tests": sample_tests or [], "hidden_tests": hidden_tests or [],
+        }
+        with self.conn() as conn:
+            cur = conn.execute(
+                "INSERT INTO exercises(chapter_id, type, title, stem, options, answer, starter_code,"
+                " explanation, difficulty, kp_tags, source_ref) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (chapter_id, type_, title, stem, _dumps(item["options"]), answer, starter_code,
+                 explanation, item["difficulty"], _dumps(item["kp_tags"]), source_ref),
+            )
+            item["id"] = int(cur.lastrowid)
+            self._replace_tests(conn, item)
+            item.pop("sample_tests", None)
+            item.pop("hidden_tests", None)
+            return item
+
+    def delete_exercise(self, exercise_id: int) -> bool:
+        with self.conn() as conn:
+            conn.execute("DELETE FROM exercise_tests WHERE exercise_id = ?", (exercise_id,))
+            cur = conn.execute("DELETE FROM exercises WHERE id = ?", (exercise_id,))
+            return cur.rowcount > 0
+
     def create_assignment(self, class_id: int, title: str, exercise_ids: list,
-                          due_at: float | None = None, created_by: int | None = None) -> dict:
+                          due_at: float | None = None, created_by: int | None = None,
+                          description: str = "") -> dict:
         ids = [int(x) for x in exercise_ids if str(x).isdigit()]
         with self.conn() as conn:
             cur = conn.execute(
-                "INSERT INTO assignments(class_id, title, exercise_ids, due_at, created_by, created_at) "
-                "VALUES (?,?,?,?,?,?)",
-                (class_id, title, _dumps(ids), due_at, created_by, _now()),
+                "INSERT INTO assignments(class_id, title, exercise_ids, due_at, created_by, created_at, description) "
+                "VALUES (?,?,?,?,?,?,?)",
+                (class_id, title, _dumps(ids), due_at, created_by, _now(), description or ""),
             )
             return {"id": int(cur.lastrowid), "class_id": class_id, "title": title,
-                    "exercise_ids": ids, "due_at": due_at}
+                    "exercise_ids": ids, "due_at": due_at, "description": description or ""}
+
+    def delete_assignment(self, class_id: int, assignment_id: int) -> bool:
+        with self.conn() as conn:
+            cur = conn.execute(
+                "DELETE FROM assignments WHERE id = ? AND class_id = ?", (assignment_id, class_id)
+            )
+            return cur.rowcount > 0
 
     def list_assignments(self, class_id: int, user_id: int = 0,
                          for_teacher: bool = False) -> list:

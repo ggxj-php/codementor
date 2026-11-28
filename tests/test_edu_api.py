@@ -108,3 +108,48 @@ def test_health(client):
     data = client.get("/api/edu/health").json()
     assert data["ok"]
     assert data["services"]["db"]["backend"] == "sqlite"
+
+
+def test_assignment_description_and_withdraw(client):
+    created = client.post("/api/edu/classes", headers={"x-test-role": "teacher"},
+                          json={"name": "自由内容班"}).json()["class"]
+    cid = created["id"]
+    item = client.post(f"/api/edu/classes/{cid}/assignments",
+                       headers={"x-test-role": "teacher"},
+                       json={"title": "阅读材料", "exercise_ids": [],
+                             "description": "读第 3 章，写一段总结"}).json()["assignment"]
+    assert item["id"]
+    listing = client.get(f"/api/edu/classes/{cid}/assignments",
+                         headers={"x-test-role": "teacher"}).json()["assignments"]
+    assert listing[0]["description"].startswith("读第 3 章")
+    deleted = client.delete(f"/api/edu/classes/{cid}/assignments/{item['id']}",
+                            headers={"x-test-role": "teacher"})
+    assert deleted.status_code == 200
+    assert client.get(f"/api/edu/classes/{cid}/assignments",
+                      headers={"x-test-role": "teacher"}).json()["assignments"] == []
+
+
+def test_ai_deep_analysis(client, monkeypatch):
+    monkeypatch.setattr("deck.edu.api.agents.deep_analyze",
+                        lambda exercise, attempt: {"analysis": "## 错在哪里\n边界条件没处理"})
+    submitted = client.post("/api/edu/attempts", json={
+        "exercise_id": 13, "code": "print('bad')",
+    }).json()
+    resp = client.post(f"/api/edu/attempts/{submitted['attempt_id']}/analysis", json={})
+    assert resp.status_code == 200
+    assert "边界条件" in resp.json()["analysis"]
+
+
+def test_admin_content_creation(client):
+    course = client.post("/api/edu/admin/courses", headers={"x-test-role": "teacher"},
+                         json={"name": "操作系统"}).json()["course"]
+    chapter = client.post("/api/edu/admin/chapters", headers={"x-test-role": "teacher"},
+                          json={"course_id": course["id"], "title": "第 1 章 进程"}).json()["chapter"]
+    exercise = client.post("/api/edu/admin/exercises", headers={"x-test-role": "teacher"},
+                           json={"chapter_id": chapter["id"], "type": "choice",
+                                 "title": "进程状态", "stem": "进程有几种基本状态？",
+                                 "options": ["A. 1", "B. 2", "C. 3", "D. 4"],
+                                 "answer": "C"}).json()["exercise"]
+    assert exercise["id"]
+    assert client.get("/api/edu/admin/content", headers={"x-test-role": "teacher"}).json()["courses"]
+    assert client.get("/api/edu/admin/content", headers={"x-test-role": "student"}).status_code == 403

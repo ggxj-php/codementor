@@ -15,6 +15,7 @@
     <a class="nav-link" href="/class">班级</a>
     <a class="nav-link" href="/teacher" id="nav-teacher" hidden>教师看板</a>
     <span class="spacer"></span>
+    <a href="/login" id="auth-link" class="muted" hidden>登录 / 注册</a>
     <a href="#" id="logout" class="muted">退出</a>
   </div>
 
@@ -59,6 +60,7 @@
     $("#logout").onclick = (e) => { e.preventDefault(); logout(); };
 
     async function loadPlan() {
+      if (window.__guest) { $("#plan-text").textContent = "登录后生成今日学习计划"; return; }
       try {
         const data = await api("/api/edu/me/plan");
         const plan = data.plan || {};
@@ -76,6 +78,7 @@
     }
 
     async function loadMastery() {
+      if (window.__guest) { $("#mastery-list").textContent = "登录后查看掌握度"; return; }
       try {
         const data = await api("/api/edu/me/profile");
         const items = data.mastery || [];
@@ -125,10 +128,15 @@
     }
 
     (async () => {
-      try {
-        const me = await api("/api/auth/me");
-        if (me.user.is_admin) $("#nav-teacher").hidden = false;
-      } catch (e) {}
+      let meData = null;
+      try { meData = await api("/api/auth/me", { noRedirect: true }); } catch (e) {}
+      if (!meData) {
+        window.__guest = true;
+        $("#auth-link").hidden = false;
+        $("#logout").hidden = true;
+      } else if (meData.user.is_admin) {
+        $("#nav-teacher").hidden = false;
+      }
       await Promise.all([loadPlan(), loadMastery(), loadCourse()]);
     })();
   </script>
