@@ -7,7 +7,7 @@ import json
 import re
 from pathlib import Path
 
-LEVELS = ((70, "high"), (45, "medium"), (0, "low"))
+LEVELS = ((55, "high"), (35, "medium"), (0, "low"))
 
 
 def _ratio(n: int, d: int) -> float:
@@ -22,14 +22,14 @@ def score_code(code: str, elapsed_seconds: float | None = None,
         return {"score": 0, "level": "low", "reasons": ["代码太短，样本不足"],
                 "caveat": "启发式评分，仅供教师复核，不构成 AI 代写认定"}
     reasons = []
-    score = 18
+    score = 22
 
     # 1. 空格/格式规范度：AI 常输出 PEP8 风格
     spaced_ops = len(re.findall(r"\s[=+\-*/<>!]=?\s", code))
     tight_ops = len(re.findall(r"\w[=+\-*/<>!]=?\w", code))
     spacing_ratio = _ratio(spaced_ops, spaced_ops + tight_ops)
     if spacing_ratio >= 0.75:
-        score += 16
+        score += 18
         reasons.append(f"运算符空格规范（{spacing_ratio:.0%}），风格接近自动生成")
     elif spacing_ratio <= 0.35:
         score -= 8
@@ -41,9 +41,15 @@ def score_code(code: str, elapsed_seconds: float | None = None,
     if has_docstring:
         score += 8
         reasons.append("带函数/模块 docstring")
+    # 解释算法步骤的注释是 AI 题解很典型的特征；手写草稿一般很少写
+    explanatory = bool(re.search(r"#.*(排序|遍历|交换|循环|递归|判断|二分|栈|队列|哈希|动态规划|边界|输入)", code))
+    if explanatory:
+        score += 10
+        reasons.append("有解释算法步骤的注释，像题解式代码")
     if comment_lines >= 2 and len(lines) > 8:
-        score += 4
-        reasons.append("注释覆盖较完整")
+        score += 8
+        reasons.append("多行解释性注释，像题解式代码")
+
 
     # 3. 命名风格
     names = re.findall(r"\b[a-zA-Z_][a-zA-Z0-9_]{2,}\b", code)
@@ -58,9 +64,10 @@ def score_code(code: str, elapsed_seconds: float | None = None,
         score += 4
         reasons.append("统一 snake_case 命名")
     single = len(re.findall(r"\b[a-zA-Z]\b", code))
-    if single >= 6:
-        score -= 6
-        reasons.append("大量单字母变量，更像手写/草稿")
+    # AI 也常用 i/j/n/a 这种短变量，不能重罚；只有连注释都没有时才作为手写线索
+    if single >= 6 and not explanatory:
+        score -= 2
+        reasons.append("单字母变量多且没有解释性注释，略像手写草稿")
 
     # 4. 类型注解 / main guard / 结构化
     if re.search(r"def\s+\w+\s*\([^)]*:\s*(int|str|list|dict|float|bool)", code):
@@ -93,6 +100,20 @@ def score_code(code: str, elapsed_seconds: float | None = None,
     if re.search(r"(if\s+not\s+\w+|len\([^)]*\)\s*==\s*0|is\s+None|==\s*0\b)", code):
         score += 4
         reasons.append("主动处理空输入/边界")
+
+    # 6.5 完整可交题：读入 + 输出 + 无调试残留
+    has_input = bool(re.search(r"\b(input\(|sys\.stdin)", code))
+    has_output = bool(re.search(r"\bprint\(|sys\.stdout", code))
+    has_debug = bool(re.search(r"print\(\s*[\"'](debug|test|xx|ddd)", code, re.I))
+    if has_input and has_output and not has_debug:
+        score += 7
+        reasons.append("完整实现读入/输出，像可直接提交的题解")
+    if len(lines) >= 10:
+        score += 3
+        reasons.append("代码结构完整")
+    if explanatory and re.search(r"(for\s+.*range|while\s+.*<|\bswap\b|冒泡|快速排序|二分)", code):
+        score += 5
+        reasons.append("标准算法题解结构 + 解释性注释")
 
     # 7. 手写痕迹
     if re.search(r"(TODO|FIXME|XXX|print\(\s*[\"']debug)", code, re.I):
@@ -197,7 +218,9 @@ def score_code_llm(code: str, exercise: dict | None = None,
         confidence = max(0.0, min(1.0, float(data.get("confidence") or 0.5)))
     except (TypeError, ValueError):
         confidence = 0.5
-    final = round(base["score"] * 0.35 + ai_score * 0.65)
+    weighted = base["score"] * 0.45 + ai_score * 0.55
+    # 规则分作为下限：AI 有时会把“短但完整”的题解误判成手写
+    final = round(max(weighted, base["score"]))
     reasons = [str(x) for x in (data.get("reasons") or []) if str(x).strip()][:5]
     if not reasons:
         reasons = base["reasons"][:4]
