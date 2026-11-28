@@ -782,6 +782,7 @@ def _grade_exam(assignment: dict, answers: list,
                 item["ai_rule_score"] = detected["score"]
                 item["ai_reasons"] = detected["reasons"][:4]
                 item["ai_pending"] = True
+                item["ai_queued_at"] = time.time()
             elif question["type"] == "analysis":
                 if assignment.get("ai_grade"):
                     graded = agents.grade_short_answer(
@@ -970,6 +971,40 @@ def exam_submissions(assignment_id: int, request: Request):
         if row.get("status") == "doing":
             _finalize_expired(assignment, row)
     rows = store().list_exam_submissions(assignment_id)
+    # 进程重启会丢线程队列；教师打开答卷时把遗留的 pending 任务重新入队
+    now_ts = time.time()
+    exercise_ids = assignment.get("exercise_ids") or []
+    for row in rows:
+        answers = row.get("answers") or []
+        for index, detail in enumerate(row.get("details") or []):
+            if not detail.get("ai_pending"):
+                continue
+            if index >= len(exercise_ids):
+                continue
+            exercise = store().get_exercise(int(exercise_ids[index]))
+            if not exercise or exercise.get("type") != "code":
+                continue
+            queued = float(detail.get("ai_queued_at") or 0)
+            submitted = float(row.get("submitted_at") or 0)
+            if (queued and now_ts - queued > 90) or (not queued and submitted and now_ts - submitted > 90):
+                # 进程重启/模型卡死导致任务丢失：不要再让教师无限等
+                store.update_exam_ai(assignment_id, row["user_id"], index, {
+                    "score": float(detail.get("ai_suspicion") or 0),
+                    "level": detail.get("ai_level") or "low",
+                    "method": "rules", "ai_used": False,
+                    "reasons": ["AI 分析超时，已退回规则分，可重新提交触发"],
+                    "ai_pending": False,
+                })
+                continue
+            if queued and now_ts - queued < 60:
+                continue
+            elapsed = None
+            if row.get("started_at") and row.get("submitted_at"):
+                elapsed = max(0.0, float(row["submitted_at"]) - float(row["started_at"]))
+            ai_jobs.enqueue_exam(assignment_id, row["user_id"], index,
+                                 answers[index] if index < len(answers) else "",
+                                 exercise, elapsed_seconds=elapsed)
+            store.touch_exam_ai(assignment_id, row["user_id"], index, now_ts)
     return {"ok": True, "submissions": [
         {"user_id": r["user_id"], "name": _user_name(r["user_id"]),
          "score": r["score"], "status": r["status"],

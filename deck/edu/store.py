@@ -1006,6 +1006,19 @@ class EduStore:
                 (assignment_id, user_id),
             )
 
+    def touch_exam_ai(self, assignment_id: int, user_id: int, index: int, ts: float) -> None:
+        with _AI_UPDATE_LOCK, self.conn() as conn:
+            row = conn.execute(
+                "SELECT details FROM exam_submissions WHERE assignment_id = ? AND user_id = ?",
+                (assignment_id, user_id)).fetchone()
+            if not row:
+                return
+            details = _loads(row["details"], [])
+            if 0 <= index < len(details):
+                details[index]["ai_queued_at"] = ts
+                conn.execute("UPDATE exam_submissions SET details = ? WHERE assignment_id = ? AND user_id = ?",
+                             (_dumps(details), assignment_id, user_id))
+
     def update_exam_grading(self, assignment_id: int, user_id: int, details: list,
                             score: float, status: str = "graded") -> None:
         with self.conn() as conn:
