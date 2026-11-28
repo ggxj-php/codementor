@@ -1017,6 +1017,22 @@ class EduStore:
             item["answers"] = _loads(item.get("answers"), [])
             return item
 
+    def update_assignment_settings(self, class_id: int, assignment_id: int, fields: dict) -> bool:
+        allowed = ("title", "kind", "due_at", "duration_minutes", "description",
+                   "ai_grade", "ai_strictness", "no_paste", "warn_switch", "switch_limit")
+        cols, vals = [], []
+        for key in allowed:
+            if key in fields:
+                cols.append(f"{key} = ?")
+                vals.append(fields[key])
+        if not cols:
+            return False
+        vals.extend([assignment_id, class_id])
+        with self.conn() as conn:
+            cur = conn.execute(
+                f"UPDATE assignments SET {', '.join(cols)} WHERE id = ? AND class_id = ?", vals)
+            return cur.rowcount > 0
+
     def delete_assignment(self, class_id: int, assignment_id: int) -> bool:
         with self.conn() as conn:
             conn.execute("DELETE FROM assignment_answers WHERE assignment_id = ?", (assignment_id,))

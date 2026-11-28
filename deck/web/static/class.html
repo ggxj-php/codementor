@@ -6,7 +6,7 @@
   <title>码上学 · 我的课程</title>
   <link rel="stylesheet" href="/static/edu.css" />
   <style>
-    #q-detail-modal:not([hidden]) { display: flex; align-items: center; justify-content: center; }
+    #q-detail-modal:not([hidden]), #asg-settings-modal:not([hidden]) { display: flex; align-items: center; justify-content: center; }
   </style>
 </head>
 <body>
@@ -54,6 +54,32 @@
         <button class="btn" id="q-detail-close">关闭</button>
       </div>
       <div id="q-detail-body" class="muted">加载中…</div>
+    </div>
+  </div>
+
+  <div id="asg-settings-modal" hidden style="position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:55;padding:16px">
+    <div style="background:#fff;border-radius:16px;max-width:620px;width:100%;max-height:90vh;overflow:auto;padding:18px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <h2 style="margin:0">作业 / 考试设置</h2>
+        <button class="btn" id="asg-settings-close" type="button">关闭</button>
+      </div>
+      <input id="set-title" placeholder="标题" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:9px;margin-bottom:8px" />
+      <div class="row" style="margin-bottom:8px">
+        <div class="col"><select id="set-kind" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:9px"><option value="homework">作业</option><option value="exam">考试</option></select></div>
+        <div class="col"><input id="set-due" type="datetime-local" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:9px" /></div>
+        <div class="col"><input id="set-duration" type="number" min="0" placeholder="限时（分钟，0=不限）" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:9px" /></div>
+      </div>
+      <div class="row" style="margin-bottom:8px;align-items:center;flex-wrap:wrap">
+        <label class="muted"><input type="checkbox" id="set-ai" /> AI 判简答题</label>
+        <select id="set-strictness" style="padding:7px;border:1px solid var(--line);border-radius:8px"><option value="1">宽松</option><option value="3" selected>标准</option><option value="5">严格</option></select>
+        <label class="muted"><input type="checkbox" id="set-nopaste" /> 禁止粘贴/复制</label>
+      </div>
+      <div class="row" style="margin-bottom:8px;align-items:center;flex-wrap:wrap">
+        <label class="muted"><input type="checkbox" id="set-warn" /> 切屏提醒</label>
+        <label class="muted">超过 <input id="set-switchlimit" type="number" min="0" value="0" style="width:54px;padding:5px;border:1px solid var(--line);border-radius:7px" /> 次自动交卷（0=只提醒）</label>
+      </div>
+      <textarea id="set-desc" placeholder="作业说明" style="width:100%;min-height:80px;padding:9px;border:1px solid var(--line);border-radius:9px;margin-bottom:8px"></textarea>
+      <button class="btn primary" id="asg-settings-save" type="button">保存设置</button>
     </div>
   </div>
 
@@ -180,6 +206,7 @@
     }
 
     let assignmentExercises = [];
+    const assignmentMap = new Map();
     let selectedExerciseIds = new Set();
     let qPage = 1;
     const Q_PAGE_SIZE = 10;
@@ -377,9 +404,58 @@
       } catch (err) { toast(err.message); }
     }
 
+    function localDatetime(ts) {
+      if (!ts) return "";
+      const d = new Date(Number(ts) * 1000);
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function openAssignmentSettings(id) {
+      const a = assignmentMap.get(Number(id));
+      if (!a) return;
+      $("#set-title").value = a.title || "";
+      $("#set-kind").value = a.kind || "homework";
+      $("#set-due").value = localDatetime(a.due_at);
+      $("#set-duration").value = a.duration_minutes || 0;
+      $("#set-ai").checked = Boolean(a.ai_grade);
+      $("#set-strictness").value = String(a.ai_strictness || 3);
+      $("#set-nopaste").checked = Boolean(a.no_paste);
+      $("#set-warn").checked = Boolean(a.warn_switch);
+      $("#set-switchlimit").value = a.switch_limit || 0;
+      $("#set-desc").value = a.description || "";
+      $("#asg-settings-modal").dataset.assignment = String(a.id);
+      $("#asg-settings-modal").hidden = false;
+    }
+
+    async function saveAssignmentSettings() {
+      const id = Number($("#asg-settings-modal").dataset.assignment || 0);
+      if (!id) return;
+      const dueRaw = $("#set-due").value;
+      try {
+        await api(`/api/edu/classes/${selectedId}/assignments/${id}`, { method: "PATCH", body: {
+          title: $("#set-title").value.trim(),
+          kind: $("#set-kind").value,
+          due_at: dueRaw ? new Date(dueRaw).getTime() / 1000 : null,
+          duration_minutes: Number($("#set-duration").value) || 0,
+          description: $("#set-desc").value.trim(),
+          ai_grade: $("#set-ai").checked,
+          ai_strictness: Number($("#set-strictness").value),
+          no_paste: $("#set-nopaste").checked,
+          warn_switch: $("#set-warn").checked,
+          switch_limit: Number($("#set-switchlimit").value) || 0,
+        }});
+        toast("设置已保存");
+        $("#asg-settings-modal").hidden = true;
+        loadDetail();
+      } catch (err) { toast(err.message); }
+    }
+
     function renderAssignments(items, isTeacher) {
       const box = $("#asg-list");
       if (!items.length) { box.innerHTML = `<p class="muted">还没有作业。</p>`; return; }
+      assignmentMap.clear();
+      items.forEach((a) => assignmentMap.set(Number(a.id), a));
       box.innerHTML = items.map((a) => `
         <div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px">
           <b>${esc(a.title)}</b>
@@ -393,6 +469,7 @@
           ${isTeacher
             ? `<span class="chip">完成 ${a.completed_students}/${a.student_count}</span>
                ${a.question_count ? `<span class="chip">已交 ${a.answered_students || 0}</span>` : ""}
+               <button class="btn" data-edit="${a.id}" style="padding:4px 9px;font-size:12px;margin-left:6px">设置</button>
                <button class="btn" data-withdraw="${a.id}" style="padding:4px 9px;font-size:12px;margin-left:6px">撤回</button>`
             : `${a.submitted
                 ? `<span class="chip">已交卷${a.exam_status === "pending" ? " · 待批改" : ""}</span>
@@ -406,6 +483,9 @@
           </p>
         </div>`).join("");
       if (isTeacher) {
+        box.querySelectorAll("[data-edit]").forEach((btn) => {
+          btn.onclick = () => openAssignmentSettings(Number(btn.dataset.edit));
+        });
         box.querySelectorAll("[data-withdraw]").forEach((btn) => {
           btn.onclick = async () => {
             if (!confirm("撤回这份作业？学生端会立即看不到。")) return;
@@ -452,6 +532,9 @@
 
     $("#q-detail-close").onclick = () => { $("#q-detail-modal").hidden = true; };
     $("#q-detail-modal").onclick = (e) => { if (e.target.id === "q-detail-modal") e.currentTarget.hidden = true; };
+    $("#asg-settings-close").onclick = () => { $("#asg-settings-modal").hidden = true; };
+    $("#asg-settings-save").onclick = saveAssignmentSettings;
+    $("#asg-settings-modal").onclick = (e) => { if (e.target.id === "asg-settings-modal") e.currentTarget.hidden = true; };
 
     boot().catch((err) => {
       $("#class-list").textContent = "加载失败：" + err.message;

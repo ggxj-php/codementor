@@ -113,6 +113,19 @@ class AssignmentCreateRequest(BaseModel):
     switch_limit: int = 0
 
 
+class AssignmentUpdateRequest(BaseModel):
+    title: str
+    kind: str = "homework"
+    due_at: float | None = None
+    duration_minutes: int = 0
+    description: str = ""
+    ai_grade: bool = False
+    ai_strictness: int = 3
+    no_paste: bool = False
+    warn_switch: bool = False
+    switch_limit: int = 0
+
+
 class ExamSubmitRequest(BaseModel):
     answers: list[str] = []
 
@@ -1018,6 +1031,30 @@ def assignment_submit(assignment_id: int, payload: AssignmentSubmitRequest, requ
     store().record_event(user["id"], "assignment_submit", {
         "assignment_id": assignment_id, "score": score})
     return {"ok": True, "score": score, "correct": correct, "total": len(questions), "results": results}
+
+
+@router.patch("/classes/{class_id}/assignments/{assignment_id}")
+def update_assignment(class_id: int, assignment_id: int,
+                      payload: AssignmentUpdateRequest, request: Request):
+    _, _, role = _class_access(class_id, request)
+    if role != "teacher":
+        raise HTTPException(status_code=403, detail="只有教师可以修改设置")
+    kind = payload.kind if payload.kind in ("homework", "exam") else "homework"
+    ok = store().update_assignment_settings(class_id, assignment_id, {
+        "title": (payload.title or "").strip() or "未命名作业",
+        "kind": kind,
+        "due_at": payload.due_at,
+        "duration_minutes": max(0, int(payload.duration_minutes or 0)),
+        "description": (payload.description or "").strip(),
+        "ai_grade": 1 if payload.ai_grade else 0,
+        "ai_strictness": max(1, min(5, int(payload.ai_strictness or 3))),
+        "no_paste": 1 if payload.no_paste else 0,
+        "warn_switch": 1 if payload.warn_switch else 0,
+        "switch_limit": max(0, int(payload.switch_limit or 0)),
+    })
+    if not ok:
+        raise HTTPException(status_code=404, detail="作业不存在")
+    return {"ok": True, "assignment": store().get_assignment(assignment_id)}
 
 
 @router.delete("/classes/{class_id}/assignments/{assignment_id}")

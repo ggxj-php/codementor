@@ -317,3 +317,20 @@ def test_fresh_exam_has_no_submission(client):
                        json={"title": "未开始考试", "exercise_ids": [1], "kind": "exam"}).json()["assignment"]
     paper = client.get(f"/api/edu/exams/{item['id']}").json()
     assert paper["submission"] is None
+
+
+def test_teacher_can_update_assignment_settings(client):
+    item = client.post("/api/edu/classes/1/assignments", headers={"x-test-role": "teacher"},
+                       json={"title": "设置测试", "exercise_ids": [1]}).json()["assignment"]
+    resp = client.patch(f"/api/edu/classes/1/assignments/{item['id']}",
+                        headers={"x-test-role": "teacher"},
+                        json={"title": "改后标题", "kind": "exam", "ai_grade": True,
+                              "ai_strictness": 5, "warn_switch": True, "switch_limit": 3})
+    assert resp.status_code == 200
+    data = resp.json()["assignment"]
+    assert data["title"] == "改后标题"
+    assert data["ai_grade"] == 1
+    assert data["switch_limit"] == 3
+    denied = client.patch(f"/api/edu/classes/1/assignments/{item['id']}",
+                          json={"title": "学生改"})
+    assert denied.status_code == 403
