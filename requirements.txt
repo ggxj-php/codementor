@@ -24,6 +24,8 @@ charset-normalizer>=3.0
 # 网页版后端
 fastapi>=0.110
 uvicorn>=0.29
+# 网页版 WebSocket（takeover/实时通道）
+websockets>=12
 
 playwright
 patchright

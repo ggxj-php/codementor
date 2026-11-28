@@ -13,9 +13,9 @@ load_dotenv(Path(PROJECT_ROOT) / ".env")
 # import 时就崩会让人连后台都打不开。缺 key 留到真正发请求的时候再报（见 llm.py）。
 API_KEY = os.environ.get("DEEPSEEK_API_KEY", "").strip()
 
-BASE_URL = "https://api.deepseek.com/v1"
+BASE_URL = os.environ.get("DEEPSEEK_BASE_URL", "").strip() or "https://api.deepseek.com/v1"
 #https://api.deepseek.com/v1
-MODEL = "deepseek-flash"
+MODEL = os.environ.get("DEEPSEEK_MODEL", "").strip() or "deepseek-flash"
 
 # 发图片时用的模型。不是每个模型都吃图片（有的会直接 400），所以单独留个口子，
 # 默认跟聊天模型一致。

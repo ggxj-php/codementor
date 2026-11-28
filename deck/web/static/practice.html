@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>码上学 · 练习</title>
+  <link rel="stylesheet" href="/static/edu.css" />
+</head>
+<body>
+  <div class="topbar">
+    <span class="brand">码上学 CodeMentor</span>
+    <a href="/study">← 返回课程</a>
+    <span class="spacer"></span>
+    <span class="muted" id="timer">00:00</span>
+  </div>
+
+  <div class="wrap">
+    <div class="row">
+      <div class="col" style="flex:1.35">
+        <div class="card">
+          <div class="muted" id="ex-meta">加载中…</div>
+          <h1 id="ex-title">题目</h1>
+          <div id="ex-kps"></div>
+          <pre id="ex-stem" style="white-space:pre-wrap;font-family:inherit;margin:10px 0 6px"></pre>
+          <details id="ex-samples" class="muted"><summary>样例</summary><pre id="sample-body" style="white-space:pre-wrap"></pre></details>
+        </div>
+
+        <div class="card editor">
+          <h2>作答</h2>
+          <div id="answer-area"></div>
+          <div class="row" style="margin-top:10px">
+            <button class="btn" id="run-btn" style="display:none">运行样例</button>
+            <button class="btn primary" id="submit-btn">提交</button>
+            <button class="btn" data-hint="1">提示 1</button>
+            <button class="btn" data-hint="2">提示 2</button>
+            <button class="btn" data-hint="3">提示 3</button>
+          </div>
+          <div id="result" class="muted" style="margin-top:10px"></div>
+          <div id="hint-box"></div>
+        </div>
+      </div>
+
+      <div class="col">
+        <div class="card">
+          <h2>Tutor · 苏格拉底式提问</h2>
+          <p class="muted" style="margin-top:-4px">先说说你的思路，Tutor 会逐步给提示，不直接给答案。</p>
+          <div id="chat" class="chat"></div>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <input id="chat-input" placeholder="说说你的思路…" style="flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:9px" />
+            <button class="btn primary" id="chat-send">发送</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/edu.js"></script>
+  <script>
+    const { $, $$, api, esc, chat, toast } = CME;
+    const exerciseId = Number(location.pathname.split("/").pop());
+    let exercise = null;
+    let startedAt = Date.now();
+    let hintLevel = 0;
+    let lastAttemptId = null;
+
+    function tick() {
+      const sec = Math.floor((Date.now() - startedAt) / 1000);
+      $("#timer").textContent = String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0");
+    }
+    setInterval(tick, 1000);
+
+    function renderExercise() {
+      $("#ex-meta").textContent = `第 ${exercise.id} 题 · ${exercise.type} · 难度 ${exercise.difficulty || "-"} · 出处 ${exercise.source_ref || ""}`;
+      $("#ex-title").textContent = exercise.title;
+      $("#ex-kps").innerHTML = (exercise.kp_tags || []).map((k) => `<span class="chip">${esc(k)}</span>`).join("");
+      $("#ex-stem").textContent = exercise.stem || "";
+      const samples = exercise.sample_tests || [];
+      $("#ex-samples").style.display = samples.length ? "" : "none";
+      $("#sample-body").textContent = samples.map((s, i) =>
+        `样例 ${i + 1}\n输入：${s.input}\n输出：${s.expected}`).join("\n\n");
+
+      if (exercise.type === "code") {
+        $("#answer-area").innerHTML = `<textarea id="code"></textarea>`;
+        $("#code").value = exercise.starter_code || "";
+        $("#run-btn").style.display = "";
+      } else if (exercise.type === "choice") {
+        $("#answer-area").innerHTML = (exercise.options || []).map((opt, i) =>
+          `<label style="display:block;margin:6px 0"><input type="radio" name="opt" value="${String.fromCharCode(65 + i)}" /> ${esc(opt)}</label>`).join("");
+      } else {
+        $("#answer-area").innerHTML = `<input id="fill" placeholder="输入答案" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:9px" />`;
+      }
+    }
+
+    function currentAnswer() {
+      if (!exercise) return "";
+      if (exercise.type === "code") return $("#code")?.value || "";
+      if (exercise.type === "choice") return $$('input[name="opt"]').find((el) => el.checked)?.value || "";
+      return $("#fill")?.value || "";
+    }
+
+    function showResult(html) { $("#result").innerHTML = html; }
+
+    async function runSamples() {
+      if (!exercise || exercise.type !== "code") return;
+      $("#run-btn").disabled = true;
+      showResult("运行中…");
+      try {
+        const data = await api("/api/edu/run", { method: "POST", body: { exercise_id: exercise.id, code: currentAnswer() } });
+        const r = data.result;
+        const cls = r.verdict === "pass" ? "result-pass" : "result-fail";
+        showResult(`<span class="${cls}">样例 ${r.passed}/${r.total} 通过</span> · ${r.elapsed_ms}ms` +
+          (r.stderr ? `<pre style="white-space:pre-wrap;color:#b91c1c">${esc(r.stderr)}</pre>` : ""));
+      } catch (err) {
+        showResult(`<span class="result-fail">运行失败：${esc(err.message)}</span>`);
+      } finally {
+        $("#run-btn").disabled = false;
+      }
+    }
+
+    async function submit() {
+      $("#submit-btn").disabled = true;
+      showResult("判题中…");
+      try {
+        const body = {
+          exercise_id: exercise.id,
+          code: exercise.type === "code" ? currentAnswer() : "",
+          answer: exercise.type === "code" ? "" : currentAnswer(),
+          duration_ms: Date.now() - startedAt,
+          hint_level: hintLevel,
+        };
+        const data = await api("/api/edu/attempts", { method: "POST", body });
+        lastAttemptId = data.attempt_id;
+        const pass = data.verdict === "pass";
+        const mastery = (data.mastery_delta || []).map((m) =>
+          `${esc(m.kp)} ${Math.round(m.before * 100)}% → ${Math.round(m.after * 100)}%`).join("；");
+        showResult(`
+          <div class="${pass ? "result-pass" : "result-fail"}" style="font-size:16px">
+            ${pass ? "✓ 通过" : "✗ 未通过"} · 得分 ${Math.round((data.score || 0) * 100)}%
+          </div>
+          ${data.error_class ? `<p>错因：<b>${esc(data.error_class)}</b></p>` : ""}
+          ${data.evidence ? `<p class="muted">证据：${esc(data.evidence)}</p>` : ""}
+          ${data.fix_hint ? `<p>建议：${esc(data.fix_hint)}</p>` : ""}
+          ${mastery ? `<p class="muted">掌握度：${mastery}</p>` : ""}
+        `);
+        if (pass) toast("通过！掌握度已更新");
+      } catch (err) {
+        showResult(`<span class="result-fail">提交失败：${esc(err.message)}</span>`);
+      } finally {
+        $("#submit-btn").disabled = false;
+      }
+    }
+
+    async function askHint(level) {
+      hintLevel = Math.max(hintLevel, level);
+      $("#hint-box").innerHTML = `<div class="hint">提示 ${level} 生成中…</div>`;
+      try {
+        const data = await api("/api/edu/hint", { method: "POST", body: { exercise_id: exercise.id, level, attempt_id: lastAttemptId } });
+        $("#hint-box").innerHTML = `<div class="hint"><b>提示 ${level}</b><br>${esc(data.hint)}</div>`;
+      } catch (err) {
+        $("#hint-box").innerHTML = `<div class="hint">提示获取失败：${esc(err.message)}</div>`;
+      }
+    }
+
+    function addChat(role, text) {
+      const el = document.createElement("div");
+      el.className = "msg " + role;
+      el.textContent = text;
+      $("#chat").appendChild(el);
+      $("#chat").scrollTop = $("#chat").scrollHeight;
+      return el;
+    }
+
+    async function sendChat() {
+      const input = $("#chat-input");
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = "";
+      addChat("user", text);
+      const bot = addChat("bot", "");
+      $("#chat-send").disabled = true;
+      try {
+        await chat(text, exercise.id, {
+          onEvent(ev) {
+            if (ev.type === "content") bot.textContent += ev.text || "";
+            else if (ev.type === "tool_end" && ev.name === "search_knowledge") {
+              const cite = document.createElement("div");
+              cite.className = "cite";
+              cite.textContent = "🔎 已检索讲义：" + String(ev.result || "").split("\n").find((l) => l.startsWith("【")) ;
+              $("#chat").appendChild(cite);
+            } else if (ev.type === "error") {
+              bot.textContent += "\n[出错] " + (ev.message || "");
+            }
+            $("#chat").scrollTop = $("#chat").scrollHeight;
+          },
+        });
+      } catch (err) {
+        bot.textContent += "\n[出错] " + err.message;
+      } finally {
+        $("#chat-send").disabled = false;
+      }
+    }
+
+    (async () => {
+      try {
+        const data = await api(`/api/edu/exercises/${exerciseId}`);
+        exercise = data.exercise;
+        renderExercise();
+      } catch (err) {
+        document.body.innerHTML = `<div class="wrap"><div class="card">题目加载失败：${esc(err.message)}</div></div>`;
+        return;
+      }
+      $("#run-btn").onclick = runSamples;
+      $("#submit-btn").onclick = submit;
+      $$("[data-hint]").forEach((btn) => { btn.onclick = () => askHint(Number(btn.dataset.hint)); });
+      $("#chat-send").onclick = sendChat;
+      $("#chat-input").addEventListener("keydown", (e) => { if (e.key === "Enter") sendChat(); });
+      addChat("sys", "提示：先自己讲一遍思路，Tutor 会按你的回答继续追问。");
+    })();
+  </script>
+</body>
+</html>

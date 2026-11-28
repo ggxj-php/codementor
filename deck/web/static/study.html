@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>码上学 · 学习首页</title>
+  <link rel="stylesheet" href="/static/edu.css" />
+</head>
+<body>
+  <div class="topbar">
+    <span class="brand">码上学 CodeMentor</span>
+    <a href="/study">课程</a>
+    <a href="/teacher">教师看板</a>
+    <span class="spacer"></span>
+    <a href="/" class="muted">自由问答</a>
+    <a href="#" id="logout">退出</a>
+  </div>
+
+  <div class="wrap">
+    <div class="card">
+      <h1>今天学什么</h1>
+      <p class="muted" id="plan-text">正在加载学习计划…</p>
+      <div id="plan-list" class="exercise-list"></div>
+    </div>
+
+    <div class="row">
+      <div class="col">
+        <div class="card">
+          <h2 id="course-name">课程</h2>
+          <p class="muted" id="course-desc"></p>
+          <div class="progress"><i id="course-progress" style="width:0%"></i></div>
+          <p class="muted" id="course-stats"></p>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card">
+          <h2>我的掌握度</h2>
+          <div id="mastery-list" class="muted">暂无数据</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>章节与题目</h2>
+      <div id="outline" class="muted">加载中…</div>
+    </div>
+  </div>
+
+  <script src="/static/edu.js"></script>
+  <script>
+    const { $, api, esc } = CME;
+
+    async function logout() {
+      try { await api("/api/auth/logout", { method: "POST", body: {} }); } catch (e) {}
+      location.href = "/login";
+    }
+    $("#logout").onclick = (e) => { e.preventDefault(); logout(); };
+
+    async function loadPlan() {
+      try {
+        const data = await api("/api/edu/me/plan");
+        const plan = data.plan || {};
+        $("#plan-text").textContent = plan.review_plan || "先做一道题，系统会给出计划。";
+        const list = $("#plan-list");
+        list.innerHTML = (plan.next_exercises || []).map((item) => `
+          <a class="exercise" href="/study/practice/${item.id}">
+            <span class="idx">#${item.id}</span>
+            <span>${esc(item.title)}</span>
+            <span class="status muted">${esc(item.reason || "")}</span>
+          </a>`).join("") || `<p class="muted">还没有待做题</p>`;
+      } catch (err) {
+        $("#plan-text").textContent = "学习计划加载失败：" + err.message;
+      }
+    }
+
+    async function loadMastery() {
+      try {
+        const data = await api("/api/edu/me/profile");
+        const items = data.mastery || [];
+        $("#mastery-list").innerHTML = items.length
+          ? items.map((m) => `
+            <div style="margin-bottom:8px">
+              <div style="display:flex;justify-content:space-between"><span>${esc(m.kp)}</span><span>${Math.round(m.score * 100)}%</span></div>
+              <div class="progress"><i style="width:${Math.round(m.score * 100)}%"></i></div>
+            </div>`).join("")
+          : "还没有提交记录，做一道题试试。";
+      } catch (err) {
+        $("#mastery-list").textContent = "掌握度加载失败：" + err.message;
+      }
+    }
+
+    async function loadCourse() {
+      const data = await api("/api/edu/courses");
+      const courses = data.courses || [];
+      if (!courses.length) {
+        $("#outline").textContent = "还没有课程数据，请先运行 seed 脚本。";
+        return;
+      }
+      const course = courses[0];
+      $("#course-name").textContent = course.name;
+      $("#course-desc").textContent = course.description || "";
+      $("#course-progress").style.width = Math.round((course.progress || 0) * 100) + "%";
+      $("#course-stats").textContent =
+        `已完成 ${course.done_exercises}/${course.total_exercises} 题 · 掌握度 ${Math.round((course.mastery || 0) * 100)}%`;
+
+      const outline = (await api(`/api/edu/courses/${course.id}/outline`)).course;
+      const box = $("#outline");
+      box.innerHTML = (outline.chapters || []).map((ch) => `
+        <div style="margin:14px 0">
+          <h3>${esc(ch.title)}</h3>
+          <div class="exercise-list">
+            ${(ch.exercises || []).map((ex) => `
+              <a class="exercise" href="/study/practice/${ex.id}">
+                <span class="idx">#${ex.id}</span>
+                <span>${esc(ex.title)}</span>
+                <span class="chip">${esc(ex.type)}</span>
+                <span class="status ${ex.status === "passed" ? "tag-pass" : "muted"}">
+                  ${ex.status === "passed" ? "已通过" : ex.status === "attempted" ? "做过" : "未做"}
+                </span>
+              </a>`).join("")}
+          </div>
+        </div>`).join("") || "<p class='muted'>本章暂无题目</p>";
+    }
+
+    (async () => {
+      await Promise.all([loadPlan(), loadMastery(), loadCourse()]);
+    })();
+  </script>
+</body>
+</html>

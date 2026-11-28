@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>码上学 · 教师看板</title>
+  <link rel="stylesheet" href="/static/edu.css" />
+</head>
+<body>
+  <div class="topbar">
+    <span class="brand">码上学 CodeMentor</span>
+    <a href="/study">课程</a>
+    <a href="/teacher">教师看板</a>
+    <span class="spacer"></span>
+    <span class="muted" id="who"></span>
+  </div>
+
+  <div class="wrap">
+    <div class="card">
+      <h1 id="class-name">班级看板</h1>
+      <p class="muted" id="class-meta">加载中…</p>
+      <div class="metric" id="metrics"></div>
+    </div>
+
+    <div class="row">
+      <div class="col">
+        <div class="card">
+          <h2>高频错题 Top 5</h2>
+          <div id="top-wrong" class="muted">加载中…</div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card">
+          <h2>错因分布</h2>
+          <div id="errors" class="muted">加载中…</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>知识点掌握热力图</h2>
+      <p class="muted">颜色越绿表示掌握度越高；空白表示还没有提交。</p>
+      <div style="overflow-x:auto"><table class="heat" id="heat"><tbody></tbody></table></div>
+    </div>
+
+    <div class="card">
+      <h2>学生进度</h2>
+      <div style="overflow-x:auto"><table id="students"><tbody></tbody></table></div>
+    </div>
+  </div>
+
+  <script src="/static/edu.js"></script>
+  <script>
+    const { $, api, esc } = CME;
+    let classId = 1;
+
+    function cellStyle(score) {
+      if (!score) return "background:#f4f6fb";
+      const alpha = 0.12 + Math.min(1, score) * 0.72;
+      return `background: rgba(34,160,90, ${alpha.toFixed(2)})`;
+    }
+
+    async function load() {
+      try {
+        const me = await api("/api/auth/me");
+        $("#who").textContent = me.user.name + (me.user.is_admin ? "（教师）" : "");
+      } catch (e) {}
+      const classes = (await api("/api/edu/teacher/classes")).classes || [];
+      if (!classes.length) {
+        $("#class-meta").textContent = "没有班级数据，请先运行 seed 脚本。";
+        return;
+      }
+      classId = classes[0].id;
+      $("#class-name").textContent = "班级：" + classes[0].name;
+
+      const [overview, heatmap, students] = await Promise.all([
+        api(`/api/edu/teacher/classes/${classId}/overview`).then((d) => d.overview),
+        api(`/api/edu/teacher/classes/${classId}/heatmap`).then((d) => d.heatmap),
+        api(`/api/edu/teacher/classes/${classId}/students`).then((d) => d.students),
+      ]);
+
+      $("#class-meta").textContent = `课程 ${overview.course_id} · 学生 ${overview.students} 人 · 提交 ${overview.submissions} 次`;
+      $("#metrics").innerHTML = `
+        <div><span class="muted">通过率</span><b>${Math.round(overview.pass_rate * 100)}%</b></div>
+        <div><span class="muted">提交数</span><b>${overview.submissions}</b></div>
+        <div><span class="muted">平均用时</span><b>${overview.avg_minutes} 分</b></div>
+        <div><span class="muted">近 7 天活跃</span><b>${overview.active_students}/${overview.students}</b></div>`;
+
+      $("#top-wrong").innerHTML = (overview.top_wrong || []).length
+        ? `<table><thead><tr><th>题号</th><th>题目</th><th>错误次数</th></tr></thead><tbody>` +
+          overview.top_wrong.map((w) => `<tr><td>#${w.exercise_id}</td><td>${esc(w.title)}</td><td>${w.wrong}</td></tr>`).join("") +
+          "</tbody></table>"
+        : "暂无错题";
+
+      $("#errors").innerHTML = (overview.error_class_dist || []).length
+        ? overview.error_class_dist.map((e) =>
+            `<div style="display:flex;justify-content:space-between;margin:4px 0"><span>${esc(e.error_class)}</span><b>${e.count}</b></div>`).join("")
+        : "暂无错因数据";
+
+      const kps = heatmap.kps || [];
+      let html = "<tr><th>学生</th>" + kps.map((k) => `<th>${esc(k)}</th>`).join("") + "</tr>";
+      for (const stu of heatmap.students || []) {
+        html += `<tr><td>${esc(stu.name)}</td>` +
+          (stu.cells || []).map((score) => `<td class="cell" style="${cellStyle(score)}">${Math.round(score * 100)}%</td>`).join("") +
+          "</tr>";
+      }
+      $("#heat tbody").innerHTML = html;
+
+      $("#students tbody").innerHTML = "<tr><th>学生</th><th>提交</th><th>通过</th><th>完成题目</th><th>掌握度</th></tr>" +
+        (students || []).map((s) => `<tr><td>${esc(s.name)}</td><td>${s.submissions}</td><td>${s.passed}</td>
+          <td>${s.done}/${s.total}</td><td>${Math.round(s.mastery * 100)}%</td></tr>`).join("");
+    }
+
+    (async () => { try { await load(); } catch (err) { $("#class-meta").textContent = "加载失败：" + err.message; } })();
+  </script>
+</body>
+</html>

@@ -363,6 +363,7 @@ class EduStore:
             )
             agg = conn.execute(
                 "SELECT COUNT(*) AS total, COALESCE(SUM(a.verdict = 'pass'), 0) AS passed, "
+                "COALESCE(SUM(a.verdict IN ('pass','fail','error')), 0) AS graded, "
                 "COALESCE(AVG(a.duration_ms), 0) AS avg_ms " + base,
                 (class_id,),
             ).fetchone()
@@ -382,7 +383,7 @@ class EduStore:
                     "FROM attempts a "
                     "JOIN enrollments e ON e.user_id = a.user_id AND e.class_id = ? "
                     "JOIN exercises x ON x.id = a.exercise_id "
-                    "WHERE e.role = 'student' AND a.verdict != 'pass' "
+                    "WHERE e.role = 'student' AND a.verdict IN ('fail','error') "
                     "GROUP BY a.exercise_id, x.title ORDER BY wrong DESC LIMIT 5",
                     (class_id,),
                 )
@@ -404,7 +405,7 @@ class EduStore:
                 "course_id": cls["course_id"],
                 "students": students,
                 "submissions": total,
-                "pass_rate": round((agg["passed"] or 0) / total, 3) if total else 0.0,
+                "pass_rate": round((agg["passed"] or 0) / (agg["graded"] or 1), 3) if total else 0.0,
                 "avg_minutes": round((agg["avg_ms"] or 0) / 60000, 1),
                 "active_students": active,
                 "top_wrong": top_wrong,

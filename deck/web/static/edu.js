@@ -1,0 +1,92 @@
+/* 教育域共享工具：请求、转义、聊天 SSE、导航。 */
+const CME = (() => {
+  const $ = (sel, el = document) => el.querySelector(sel);
+  const $$ = (sel, el = document) => Array.from(el.querySelectorAll(sel));
+
+  async function api(path, options = {}) {
+    const opts = { credentials: "same-origin", ...options };
+    opts.headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+    if (opts.body && typeof opts.body !== "string") opts.body = JSON.stringify(opts.body);
+    const resp = await fetch(path, opts);
+    if (resp.status === 401) {
+      location.href = "/login";
+      throw new Error("未登录");
+    }
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      const msg = data.detail || data.error || data.message || `请求失败（${resp.status}）`;
+      throw new Error(typeof msg === "string" ? msg : JSON.stringify(msg));
+    }
+    return data;
+  }
+
+  function esc(text) {
+    return String(text == null ? "" : text)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  function setMsg(el, text, ok = false) {
+    el.textContent = text || "";
+    el.className = ok ? "muted" : "login-hint";
+  }
+
+  async function ensureSession() {
+    let sid = sessionStorage.getItem("edu_session");
+    if (sid) return sid;
+    const data = await api("/api/sessions", { method: "POST", body: {} });
+    sid = data.session.id;
+    sessionStorage.setItem("edu_session", sid);
+    return sid;
+  }
+
+  async function chat(message, exerciseId, handlers = {}) {
+    const sessionId = await ensureSession();
+    const resp = await fetch("/api/chat", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        session_id: sessionId,
+        message,
+        edu_role: "tutor",
+        edu_context: exerciseId ? { exercise_id: Number(exerciseId) } : {},
+      }),
+    });
+    if (resp.status === 401) { location.href = "/login"; return; }
+    if (!resp.ok) {
+      const data = await resp.json().catch(() => ({}));
+      throw new Error(data.detail || `请求失败（${resp.status}）`);
+    }
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const blocks = buffer.split("\n\n");
+      buffer = blocks.pop();
+      for (const block of blocks) {
+        for (const line of block.split("\n")) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const event = JSON.parse(line.slice(6));
+            handlers.onEvent?.(event);
+          } catch (err) { /* 忽略半包 */ }
+        }
+      }
+    }
+  }
+
+  function toast(message) {
+    const el = document.createElement("div");
+    el.textContent = message;
+    el.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);" +
+      "background:#1f2a37;color:#fff;padding:8px 14px;border-radius:999px;z-index:99;font-size:13px";
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 2600);
+  }
+
+  return { $, $$, api, esc, setMsg, chat, toast, ensureSession };
+})();

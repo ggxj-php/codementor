@@ -33,6 +33,7 @@ from .. import auth, captcha, cleanup, context, db, settings, store, uploads
 from .. import persona as persona_mod
 from ..config import CONTEXT_COMPRESS_AT, GENERATED_TTL_HOURS
 from ..core import DeckAgent
+from ..edu.api import router as edu_router
 from ..kb import warmup
 from ..tools import download as download_tool
 from ..tools import render as render_tool
@@ -201,10 +202,13 @@ async def lifespan(_app):
 
 app = FastAPI(title="Agent Deck", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
-app.mount("/novnc", StaticFiles(directory="/usr/share/novnc", html=True), name="novnc")
+# noVNC 只是「浏览器里看远程桌面」的可选功能；比赛部署机没装 novnc 时不该拖垮整个应用
+if os.path.isdir("/usr/share/novnc"):
+    app.mount("/novnc", StaticFiles(directory="/usr/share/novnc", html=True), name="novnc")
 app.include_router(admin_router)
 app.include_router(content_router)
 app.include_router(issues_router)
+app.include_router(edu_router)
 
 
 @app.middleware("http")
@@ -245,6 +249,21 @@ async def require_login(request, call_next):
 @app.get("/")
 def index(request: Request):
     return FileResponse(os.path.join(STATIC_DIR, "index.html"))
+
+
+@app.get("/study")
+def study_page(request: Request):
+    return FileResponse(os.path.join(STATIC_DIR, "study.html"))
+
+
+@app.get("/study/practice/{exercise_id}")
+def practice_page(exercise_id: int, request: Request):
+    return FileResponse(os.path.join(STATIC_DIR, "practice.html"))
+
+
+@app.get("/teacher")
+def teacher_page(request: Request):
+    return FileResponse(os.path.join(STATIC_DIR, "teacher.html"))
 
 
 @app.get("/api/app/latest", include_in_schema=False)
@@ -694,6 +713,8 @@ class ChatRequest(BaseModel):
     images: list[str] | None = None    # 一次可以传多张
     files: list[dict] | None = None    # 上传的附件：[{id: "xxx"}]
     thinking: bool | None = None
+    edu_role: str | None = None        # tutor / grader / planner（教育域）
+    edu_context: dict | None = None    # {exercise_id, attempt_id}
 
 
 @app.post("/api/chat")
@@ -755,8 +776,22 @@ def chat(req: ChatRequest, request: Request):
                 )
             except Exception:            # noqa: BLE001
                 pass                     # 落库失败别挡住这一轮
+            edu_prompt = None
+            if req.edu_role:
+                try:
+                    from ..edu import agents as edu_agents
+                    from ..edu.store import get_store as edu_store
+
+                    exercise = None
+                    ctx = req.edu_context or {}
+                    if ctx.get("exercise_id"):
+                        exercise = edu_store().init().get_exercise(int(ctx["exercise_id"]))
+                    edu_prompt = edu_agents.build_system_prompt(req.edu_role, exercise)
+                except Exception:                # noqa: BLE001
+                    edu_prompt = None
             agent = DeckAgent(messages=history, cut_off=bool(sess["cut_off"]),
-                              owner=owner_id, interactive=interactive)
+                              owner=owner_id, interactive=interactive,
+                              system_prompt=edu_prompt)
             seq = 0
             try:
                 for event in agent.ask_stream(req.message, req.image, req.thinking, req.images):
