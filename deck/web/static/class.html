@@ -21,7 +21,7 @@
   <div class="wrap">
     <div class="card" id="join-card" hidden>
       <h2>加入课程</h2>
-      <p class="muted">输入老师给的课程码，加入后就能看到作业和班级进度。</p>
+      <p class="muted">输入老师给的课程码，加入后就能看到作业和课程进度。</p>
       <div style="display:flex;gap:8px">
         <input id="join-code" placeholder="例如 CM2026" style="flex:1;padding:10px;border:1px solid var(--line);border-radius:9px" />
         <button class="btn primary" id="join-btn">加入</button>
@@ -100,7 +100,7 @@
           </tr>`).join("") + `</tbody></table></div>`;
 
         html += `<div class="card"><h2>发布作业</h2>
-          <input id="asg-title" placeholder="作业标题，如 第 3 章 树与二叉树练习" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:9px;margin-bottom:8px" />
+          <input id="asg-title" placeholder="作业标题，如 第 1 次作业" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:9px;margin-bottom:8px" />
           <div class="row" style="margin-bottom:8px">
             <div class="col"><select id="asg-kind" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:9px">
               <option value="homework">作业</option><option value="exam">考试</option>
@@ -132,7 +132,7 @@
       if (isTeacher) {
         box.querySelectorAll("[data-remove]").forEach((btn) => {
           btn.onclick = async () => {
-            if (!confirm("把这个学生移出班级？")) return;
+            if (!confirm("把这个学生移出课程？")) return;
             await api(`/api/edu/classes/${selectedId}/students/${btn.dataset.remove}`, { method: "DELETE" });
             toast("已移出"); loadClasses().then(loadDetail);
           };

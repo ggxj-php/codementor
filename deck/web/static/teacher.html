@@ -93,7 +93,7 @@
         return;
       }
       classId = classes[0].id;
-      $("#class-name").textContent = "班级：" + classes[0].name;
+      $("#class-name").textContent = "课程：" + classes[0].name;
 
       const [overview, heatmap, students] = await Promise.all([
         api(`/api/edu/teacher/classes/${classId}/overview`).then((d) => d.overview),

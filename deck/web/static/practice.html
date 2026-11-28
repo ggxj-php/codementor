@@ -267,7 +267,7 @@
         if (!meData) {
           $("#auth-link").hidden = false;
           document.querySelector(".wrap").innerHTML = `<div class="card"><h1>先登录才能看题</h1>
-            <p class="muted">课程和题目只对已加入班级的同学开放。</p>
+            <p class="muted">课程和题目只对已加入课程的同学开放。</p>
             <p><a class="btn primary" href="/login">登录 / 注册</a>
             <a class="btn" href="/">返回首页</a></p></div>`;
           return;
@@ -277,7 +277,7 @@
         renderExercise();
       } catch (err) {
         const hint = err.status === 403
-          ? "你还没有加入这门课的班级。请先去 <a href='/class'>课程页</a> 输入课程码加入。"
+          ? "你还没有加入这门课程。请先去 <a href='/class'>课程页</a> 输入课程码加入。"
           : esc(err.message);
         document.body.innerHTML = `<div class="wrap"><div class="card">${hint}
           <p><a class="btn primary" href="/class">去加入课程</a>

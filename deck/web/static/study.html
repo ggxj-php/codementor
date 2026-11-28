@@ -96,7 +96,7 @@
 
     async function loadCourse() {
       if (window.__guest) {
-        $("#outline").innerHTML = "登录并加入班级后才能看到课程和题目。<a href='/login'>去登录</a>";
+        $("#outline").innerHTML = "登录并加入课程后才能看到课程和题目。<a href='/login'>去登录</a>";
         return;
       }
       const data = await api("/api/edu/courses");

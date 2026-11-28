@@ -38,7 +38,7 @@
       <div class="row" style="margin-top:12px">
         <a class="btn primary" id="continue-btn" href="/study">继续学习</a>
         <a class="btn" href="/assistant">去问 AI 助教</a>
-        <a class="btn" href="/class">我的班级</a>
+        <a class="btn" href="/class">我的课程</a>
       </div>
       <div class="stats" id="stats"></div>
     </div>
@@ -71,7 +71,7 @@
           <h2>快捷入口</h2>
           <div class="quick">
             <a href="/assistant"><b>AI 助教</b><span class="muted">苏格拉底式讲题 / 引用讲义</span></a>
-            <a href="/study"><b>课程与题库</b><span class="muted">20 题 · 树与二叉树</span></a>
+            <a href="/study"><b>学习中心</b><span class="muted">课程 · 题库 · 试卷</span></a>
             <a href="/class"><b>我的课程</b><span class="muted">课程码 / 作业 / 同学</span></a>
             <a href="/teacher" id="quick-teacher" hidden><b>教师看板</b><span class="muted">高频错题 / 热力图</span></a>
           </div>
@@ -88,7 +88,7 @@
       </div>
       <div class="col">
         <div class="card">
-          <h2>班级排行</h2>
+          <h2>课程排行</h2>
           <div id="leaderboard" class="muted">加载中…</div>
         </div>
       </div>
@@ -131,18 +131,18 @@
         <div class="stat"><span class="muted">完成题目</span><b>${course ? course.done_exercises : 0}/${course ? course.total_exercises : 0}</b></div>
         <div class="stat"><span class="muted">平均掌握度</span><b>${Math.round(avg * 100)}%</b></div>
         <div class="stat"><span class="muted">提交次数</span><b>${(profile.stats || {}).attempts || 0}</b></div>
-        <div class="stat"><span class="muted">班级人数</span><b>${mine ? mine.student_count : (classes.length ? classes[0].student_count : 0)}</b></div>`;
+        <div class="stat"><span class="muted">学生人数</span><b>${mine ? mine.student_count : (classes.length ? classes[0].student_count : 0)}</b></div>`;
     }
 
     function renderClasses() {
       const box = $("#class-box");
       if (!classes.length) {
         if (user.is_admin) {
-          box.innerHTML = `<p>还没有班级。</p><a class="btn primary" href="/class">创建班级</a>`;
+          box.innerHTML = `<p>还没有课程。</p><a class="btn primary" href="/class">创建课程</a>`;
         } else {
           box.innerHTML = `<p>还没有加入课程。</p>
             <div style="display:flex;gap:8px">
-              <input id="join-code" placeholder="输入班级码" style="flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:9px" />
+              <input id="join-code" placeholder="输入课程码" style="flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:9px" />
               <button class="btn primary" id="join-btn">加入</button>
             </div>`;
           $("#join-btn").onclick = async () => {
@@ -160,8 +160,8 @@
       box.innerHTML = `
         <p><b>${esc(cls.name)}</b> <span class="muted">${cls.my_role === "teacher" ? "我教的班" : "我在的班"}</span></p>
         <p class="muted">教师：${esc(cls.teacher_name || "-")} · 学生 ${cls.student_count} 人</p>
-        ${cls.my_role === "teacher" ? `<p class="muted">班级码：<b>${esc(cls.invite_code)}</b></p>` : ""}
-        <p><a class="btn" href="/class">进入班级</a></p>`;
+        ${cls.my_role === "teacher" ? `<p class="muted">课程码：<b>${esc(cls.invite_code)}</b></p>` : ""}
+        <p><a class="btn" href="/class">进入课程</a></p>`;
     }
 
     function renderRecent(profile) {
@@ -188,7 +188,7 @@
 
     async function renderLeaderboard() {
       const mine = classes.find((c) => c.my_role === "student");
-      if (!mine) { $("#leaderboard").textContent = "加入班级后显示排行。"; return; }
+      if (!mine) { $("#leaderboard").textContent = "加入课程后显示排行。"; return; }
       try {
         const data = await api(`/api/edu/classes/${mine.id}/leaderboard`);
         const items = data.leaderboard || [];
@@ -203,7 +203,7 @@
 
     async function renderContinue() {
       if (!courses.length) {
-        $("#next-exercise").innerHTML = "<p>还没有加入课程。</p><a class='btn primary' href='/class'>去加入班级</a>";
+        $("#next-exercise").innerHTML = "<p>还没有加入课程。</p><a class='btn primary' href='/class'>去加入课程</a>";
         $("#continue-btn").href = "/class";
         return;
       }
@@ -256,16 +256,16 @@
       $("#auth-link").hidden = false;
       $("#logout").hidden = true;
       $("#hello").textContent = "计算机专业课程 AI 学习助教";
-      $("#hello-sub").textContent = "登录后可以提交代码、看错题解析、加入班级、查看掌握度";
+      $("#hello-sub").textContent = "登录后可以提交代码、看错题解析、加入课程、查看掌握度";
       $("#stats").innerHTML = "";
       $("#plan-text").textContent = "登录后生成今日学习计划";
       $("#plan-list").innerHTML = `<p class="muted"><a href="/login">登录</a> 后按掌握度推荐题目</p>`;
       $("#class-box").innerHTML = `<p class="muted">登录后输入课程码加入课程</p><a class="btn primary" href="/login">登录 / 注册</a>`;
       $("#wrongbook").innerHTML = "登录后查看错题本与 AI 解析";
-      $("#leaderboard").innerHTML = "登录后查看班级排行";
+      $("#leaderboard").innerHTML = "登录后查看课程排行";
       $("#recent").innerHTML = "登录后查看提交记录";
       courses = [];
-      $("#next-exercise").innerHTML = "<p>登录并加入班级后，这里会出现第一道题。</p><a class='btn primary' href='/login'>登录 / 注册</a>";
+      $("#next-exercise").innerHTML = "<p>登录并加入课程后，这里会出现第一道题。</p><a class='btn primary' href='/login'>登录 / 注册</a>";
       $("#continue-btn").href = "/login";
     }
 
@@ -284,7 +284,7 @@
         user = meData.user;
         $("#who").textContent = user.name;
         $("#hello").textContent = `你好，${user.name}`;
-        $("#hello-sub").textContent = user.is_admin ? "教师工作台 · 今天也看一下班级学情" : "今天也把一道题彻底弄懂";
+        $("#hello-sub").textContent = user.is_admin ? "教师工作台 · 今天也看一下课程学情" : "今天也把一道题彻底弄懂";
         if (user.is_admin) {
           $("#nav-teacher").hidden = false;
           $("#quick-teacher").hidden = false;

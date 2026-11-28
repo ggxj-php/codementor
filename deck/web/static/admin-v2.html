@@ -166,7 +166,7 @@
         } catch (e) {}
         $("#overview-metrics").innerHTML = `
           <div><span class="muted">用户</span><b>${users.total || 0}</b></div>
-          <div><span class="muted">班级</span><b>${cls.length}</b></div>
+          <div><span class="muted">课程</span><b>${cls.length}</b></div>
           <div><span class="muted">提交</span><b>${submissions}</b></div>
           <div><span class="muted">课程</span><b>${content.length || "—"}</b></div>
           <div><span class="muted">服务</span><b>${Object.values(health.services || {}).filter((s) => s.ok !== false).length}/5</b></div>`;

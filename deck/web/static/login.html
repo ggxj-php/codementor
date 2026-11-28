@@ -55,11 +55,11 @@
       <div>
         <div class="logo">码</div>
         <h1>码上学 CodeMentor</h1>
-        <p>计算机专业核心课程的 AI 学习助教：讲题、判题、错因、掌握度、班级看板。</p>
+        <p>计算机专业核心课程的 AI 学习助教：讲题、判题、错因、掌握度、课程看板。</p>
         <div class="brand-points">
           <div><b>苏格拉底式讲题</b>先问思路，再分级提示</div>
           <div><b>代码判题</b>华为云函数沙箱运行隐藏用例</div>
-          <div><b>班级管理</b>教师发布作业，学生看进度</div>
+          <div><b>课程管理</b>教师发布作业，学生看进度</div>
         </div>
       </div>
       <p style="font-size:12px;color:#8a97a6;margin-top:24px">华为 ICT 大赛 2026-2027 · 创新赛赛题 1</p>
@@ -67,7 +67,7 @@
 
     <section class="form-panel">
       <h2 id="form-title">登录</h2>
-      <p class="sub" id="form-sub">登录后提交代码、查看错题解析和班级进度</p>
+      <p class="sub" id="form-sub">登录后提交代码、查看错题解析和课程进度</p>
 
       <div class="tabs">
         <button type="button" class="on" id="tab-login">登录</button>
@@ -98,7 +98,7 @@
         <div class="field">
           <label>邀请码</label>
           <input id="reg-invite" placeholder="找老师或已注册同学要" required />
-          <p class="invite-tip">邀请码是<b>注册用的</b>，不是班级码；班级码在登录后首页/班级页加入时使用。</p>
+          <p class="invite-tip">邀请码是<b>注册用的</b>，不是课程码；课程码在登录后首页/课程页加入时使用。</p>
         </div>
         <div class="field">
           <label>图形验证码</label>
@@ -133,8 +133,8 @@
       $("#register-form").hidden = value !== "register";
       $("#form-title").textContent = value === "login" ? "登录" : "注册";
       $("#form-sub").textContent = value === "login"
-        ? "登录后提交代码、查看错题解析和班级进度"
-        : "用邀请码注册；注册后在首页输入班级码加入班级";
+        ? "登录后提交代码、查看错题解析和课程进度"
+        : "用邀请码注册；注册后在首页输入课程码加入课程";
       msg("");
       if (value === "register") refreshCaptcha();
     }
