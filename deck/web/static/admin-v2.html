@@ -71,12 +71,18 @@
         <div class="form-grid">
           <select id="ai-chapter"></select>
           <input id="ai-topic" placeholder="出题主题（可留空，按章节知识点）" />
-          <select id="ai-difficulty"><option value="1">简单</option><option value="2" selected>中等</option><option value="3">较难</option></select>
           <select id="ai-mode">
             <option value="original">原创题</option>
             <option value="adapted">改编经典题（不逐字复制）</option>
             <option value="kb">基于知识库/讲义</option>
           </select>
+        </div>
+        <div class="row" style="margin:8px 0;gap:8px;flex-wrap:wrap;align-items:center">
+          <b>难度比例</b>
+          <label class="muted">简单 <input id="ai-diff-easy" type="number" min="0" value="30" style="width:54px;padding:5px;border:1px solid var(--line);border-radius:7px" />%</label>
+          <label class="muted">中等 <input id="ai-diff-medium" type="number" min="0" value="50" style="width:54px;padding:5px;border:1px solid var(--line);border-radius:7px" />%</label>
+          <label class="muted">较难 <input id="ai-diff-hard" type="number" min="0" value="20" style="width:54px;padding:5px;border:1px solid var(--line);border-radius:7px" />%</label>
+          <span id="ai-diff-preview" class="muted" style="font-size:12px"></span>
         </div>
         <div class="row" style="margin:10px 0;gap:8px;flex-wrap:wrap">
           <label class="muted">单选 <input id="ai-count-choice" type="number" min="0" value="1" style="width:54px;padding:5px;border:1px solid var(--line);border-radius:7px" /></label>
@@ -540,6 +546,23 @@
       };
     }
 
+    function assignDifficulties(total, ratios) {
+      const sum = ratios.reduce((a, b) => a + b, 0);
+      const exact = ratios.map((r) => total * r / sum);
+      const counts = exact.map((n) => Math.floor(n));
+      let left = total - counts.reduce((a, b) => a + b, 0);
+      const order = exact.map((n, i) => ({ i, frac: n - Math.floor(n) }))
+        .sort((a, b) => b.frac - a.frac);
+      for (let i = 0; i < left; i++) counts[order[i % 3].i] += 1;
+      const levels = [];
+      counts.forEach((n, i) => { for (let k = 0; k < n; k++) levels.push(i + 1); });
+      for (let i = levels.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [levels[i], levels[j]] = [levels[j], levels[i]];
+      }
+      return levels;
+    }
+
     function renderBatchProgress(done, total) {
       const active = Array.from(activeTypes).map((t) => AI_TYPES[t] || t).join("、");
       const codeMode = activeTypes.has("code") ? " · 编程题串行生成中，较慢" : "";
@@ -563,12 +586,23 @@
       activeTypes.clear();
       const failures = [];
       let done = 0;
+      const ratioRaw = [
+        Number($("#ai-diff-easy").value) || 0,
+        Number($("#ai-diff-medium").value) || 0,
+        Number($("#ai-diff-hard").value) || 0,
+      ];
+      if (ratioRaw.every((n) => n <= 0)) return CME.toast("难度比例不能全是 0");
+      const diffLevels = assignDifficulties(total, ratioRaw);
       const jobs = [];
+      let jobIndex = 0;
       for (const [type, count] of Object.entries(counts)) {
-        for (let i = 0; i < count; i++) jobs.push(type);
+        for (let i = 0; i < count; i++) {
+          jobs.push({ type, difficulty: diffLevels[jobIndex++] || 2 });
+        }
       }
       renderBatchProgress(0, total);
-      const runOne = async (type) => {
+      const runOne = async (job) => {
+        const type = job.type;
         activeTypes.add(type);
         renderBatchProgress(done, total);
         let lastErr = "";
@@ -579,10 +613,11 @@
           try {
             const data = await api("/api/edu/admin/generate_question", { method: "POST", signal: controller.signal, body: {
               topic, type, chapter_id: chapterId,
-              difficulty: Number($("#ai-difficulty").value), mode: $("#ai-mode").value,
+              difficulty: job.difficulty, mode: $("#ai-mode").value,
             }});
             const q = data.question;
             q.type = type;
+            q.difficulty = job.difficulty;
             aiBatch.push(q);
             lastErr = "";
             break;
@@ -598,8 +633,8 @@
         done += 1;
         renderBatchProgress(done, total);
       };
-      const codeJobs = jobs.filter((t) => t === "code");
-      const parallelJobs = jobs.filter((t) => t !== "code");
+      const codeJobs = jobs.filter((j) => j.type === "code");
+      const parallelJobs = jobs.filter((j) => j.type !== "code");
       let cursor = 0;
       const worker = async () => {
         while (!batchCancelled && cursor < parallelJobs.length) {
@@ -608,9 +643,9 @@
       };
       await Promise.all([worker(), worker()]);
       // 编程题串行：输出长、推理重，并发更容易 502/截断
-      for (const type of codeJobs) {
+      for (const job of codeJobs) {
         if (batchCancelled) break;
-        await runOne(type);
+        await runOne(job);
       }
       activeTypes.clear();
       if (aiBatch.length) renderAiBatch(failures, batchCancelled);
@@ -623,7 +658,9 @@
       if (!aiBatch.length) return;
       $("#ai-preview").innerHTML = `<p><b>成功 ${aiBatch.length} 道</b>${cancelled ? "（已停止继续生成）" : ""}${failures.length ? `，失败 ${failures.length} 道（${failures.map((f) => AI_TYPES[f.type] || f.type).join("、")}），可再点一次批量生成补` : ""}</p>` +
         aiBatch.map((q, i) => `<div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0">
-          <p style="margin:0"><span class="chip">${esc(AI_TYPES[q.type] || q.type)}</span> <b>${esc(q.title || "")}</b></p>
+          <p style="margin:0"><span class="chip">${esc(AI_TYPES[q.type] || q.type)}</span>
+            <span class="chip">难度 ${["简单","中等","较难"][Number(q.difficulty || 2) - 1] || q.difficulty}</span>
+            <b>${esc(q.title || "")}</b></p>
           <p class="muted" style="margin:4px 0 0">${esc((q.stem || "").slice(0, 140))}${(q.stem || "").length > 140 ? "…" : ""}</p>
           <p class="muted" style="margin:4px 0 0">参考答案：${esc(q.answer || "（编程题按测试点判分）")}</p>
         </div>`).join("") +

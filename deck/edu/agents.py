@@ -452,14 +452,17 @@ def generate_question(topic: str, qtype: str = "choice", difficulty: int = 2,
     if kb_text:
         prompt += "\n可参考的讲义内容（只作素材，不要整段照抄）：\n" + kb_text[:2500]
     raw = ""
+    # 简答题要输出参考答案/评分要点，2200 容易被思考链吃掉或截断；
+    # 其它非编程题 3000 足够。编程题在 generate_code_question 里单独给 8000。
+    token_budget = 6000 if qtype == "analysis" else 3000
     try:
         if llm is None:
             from ..llm import complete
 
-            raw = complete([{"role": "user", "content": prompt}], max_tokens=2200,
+            raw = complete([{"role": "user", "content": prompt}], max_tokens=token_budget,
                            thinking=False)
         else:
-            raw = llm([{"role": "user", "content": prompt}], max_tokens=2200,
+            raw = llm([{"role": "user", "content": prompt}], max_tokens=token_budget,
                       thinking=False)
     except Exception:                                # noqa: BLE001
         raw = ""
