@@ -392,11 +392,16 @@
           topic, type: qtype, difficulty: Number($("#ai-difficulty").value), mode: $("#ai-mode").value,
         }, timeout: 0 });
         aiQuestion = data.question;
+        const typeLabel = {choice:"单选",multi:"多选",fill:"填空",analysis:"简答",code:"编程"}[qtype] || qtype;
+        const optionsHtml = (aiQuestion.options || []).length
+          ? `<div style="margin:8px 0">${(aiQuestion.options || []).map((opt) => `<div style="margin:4px 0">${esc(opt)}</div>`).join("")}</div>`
+          : "";
         const meta = qtype === "code"
-          ? `样例 ${ (aiQuestion.sample_tests || []).length } 组 · 隐藏 ${ (aiQuestion.hidden_tests || []).length } 组 · 参考解已通过沙箱`
-          : "题型：" + ({choice:"单选",multi:"多选",fill:"填空",analysis:"简答"}[qtype] || qtype) + ` · 答案：${esc(aiQuestion.answer || "")}`;
+          ? `题型：编程 · 样例 ${ (aiQuestion.sample_tests || []).length } 组 · 隐藏 ${ (aiQuestion.hidden_tests || []).length } 组 · 参考解已通过沙箱`
+          : `题型：${typeLabel} · 参考答案：${esc(aiQuestion.answer || "")}`;
         $("#ai-preview").innerHTML = `<b>${esc(aiQuestion.title)}</b>
           <p class="muted">${esc(aiQuestion.stem).replace(/\n/g, "<br>")}</p>
+          ${optionsHtml}
           <p class="muted">${meta}</p>
           <button class="btn primary" id="ai-save">保存到当前章节</button>`;
         $("#ai-save").onclick = saveAiQuestion;
