@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS exercises (
     attachment_url  TEXT,
     attachment_name TEXT,
     attachment_type TEXT,
-    language     TEXT DEFAULT 'python'
+    language     TEXT DEFAULT 'python',
+    is_public    INTEGER DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS exercise_tests (

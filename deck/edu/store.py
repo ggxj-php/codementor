@@ -54,6 +54,7 @@ def _public_exercise(row) -> dict:
         "attachment_name": row.get("attachment_name") or "",
         "attachment_type": row.get("attachment_type") or "",
         "language": row.get("language") or "python",
+        "is_public": bool(row.get("is_public", 1)),
     }
 
 
@@ -111,6 +112,7 @@ class EduStore:
             ("attachment_name", "TEXT"),
             ("attachment_type", "TEXT"),
             ("language", "TEXT DEFAULT 'python'"),
+            ("is_public", "INTEGER DEFAULT 1"),
         ):
             if name not in exercise_cols:
                 conn.execute(f"ALTER TABLE exercises ADD COLUMN {name} {ddl}")
@@ -265,7 +267,7 @@ class EduStore:
                 scores.append(hit["score"])
         return round(sum(scores) / len(scores), 3) if scores else 0.0
 
-    def outline(self, course_id: int, user_id: int) -> dict:
+    def outline(self, course_id: int, user_id: int, include_private: bool = False) -> dict:
         with self.conn() as conn:
             course = conn.execute("SELECT * FROM courses WHERE id = ?", (course_id,)).fetchone()
             if not course:
@@ -275,9 +277,10 @@ class EduStore:
                 "SELECT * FROM chapters WHERE course_id = ? ORDER BY order_no, id", (course_id,)
             ):
                 exercises = []
-                for row in conn.execute(
-                    "SELECT * FROM exercises WHERE chapter_id = ? ORDER BY id", (chapter["id"],)
-                ):
+                sql = "SELECT * FROM exercises WHERE chapter_id = ?"
+                if not include_private:
+                    sql += " AND COALESCE(is_public, 1) = 1"
+                for row in conn.execute(sql + " ORDER BY id", (chapter["id"],)):
                     status = "todo"
                     passed = conn.execute(
                         "SELECT 1 FROM attempts WHERE user_id = ? AND exercise_id = ? "
@@ -297,6 +300,7 @@ class EduStore:
                         "title": row["title"],
                         "difficulty": row["difficulty"],
                         "kp_tags": _kp_list(row["kp_tags"]),
+                        "is_public": bool(row["is_public"]) if "is_public" in row.keys() else True,
                         "status": status,
                     })
                 chapters.append({
@@ -768,7 +772,7 @@ class EduStore:
                 ):
                     ch = dict(chapter)
                     ch["exercises"] = [dict(r) for r in conn.execute(
-                        "SELECT id, type, title, difficulty, kp_tags FROM exercises "
+                        "SELECT id, type, title, difficulty, kp_tags, is_public FROM exercises "
                         "WHERE chapter_id = ? ORDER BY id", (chapter["id"],))]
                     item["chapters"].append(ch)
                 offering = conn.execute(
@@ -810,7 +814,7 @@ class EduStore:
                         source_ref: str = "", sample_tests: list | None = None,
                         hidden_tests: list | None = None, attachment_url: str = "",
                         attachment_name: str = "", attachment_type: str = "",
-                        language: str = "python") -> dict:
+                        language: str = "python", is_public: bool = True) -> dict:
         item = {
             "id": 0, "type": type_, "title": title, "stem": stem,
             "options": options or [], "answer": answer,
@@ -820,15 +824,17 @@ class EduStore:
             "sample_tests": sample_tests or [], "hidden_tests": hidden_tests or [],
             "attachment_url": attachment_url, "attachment_name": attachment_name,
             "attachment_type": attachment_type, "language": language or "python",
+            "is_public": bool(is_public),
         }
         with self.conn() as conn:
             cur = conn.execute(
                 "INSERT INTO exercises(chapter_id, type, title, stem, options, answer, starter_code,"
                 " explanation, difficulty, kp_tags, source_ref, attachment_url, attachment_name,"
-                " attachment_type, language) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                " attachment_type, language, is_public) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (chapter_id, type_, title, stem, _dumps(item["options"]), answer, starter_code,
                  explanation, item["difficulty"], _dumps(item["kp_tags"]), source_ref,
-                 attachment_url, attachment_name, attachment_type, language or "python"),
+                 attachment_url, attachment_name, attachment_type, language or "python",
+                 1 if is_public else 0),
             )
             item["id"] = int(cur.lastrowid)
             self._replace_tests(conn, item)
@@ -1038,9 +1044,18 @@ class EduStore:
                         "SELECT score FROM assignment_answers WHERE assignment_id = ? AND user_id = ?",
                         (row["id"], user_id),
                     ).fetchone()
-                    item["my_score"] = answer["score"] if answer else None
+                    exam = conn.execute(
+                        "SELECT score, status FROM exam_submissions WHERE assignment_id = ? AND user_id = ?",
+                        (row["id"], user_id),
+                    ).fetchone()
+                    item["my_score"] = (exam["score"] if exam else None) if exam else (
+                        answer["score"] if answer else None)
+                    item["submitted"] = bool(exam and exam["status"] != "doing")
+                    item["exam_status"] = exam["status"] if exam else None
                     total_items = len(ids) + item["question_count"]
                     done_items = len(passed) + (1 if answer else 0) * item["question_count"]
+                    if item["submitted"]:
+                        done_items = total_items
                     item["percent"] = round(done_items / total_items, 3) if total_items else 0.0
                 if for_teacher:
                     done = 0
@@ -1053,10 +1068,13 @@ class EduStore:
                                 (row["id"], uid)).fetchone())
                         if exercises_done and answer_done:
                             done += 1
-                    item["answered_students"] = conn.execute(
+                    exam_done = conn.execute(
+                        "SELECT COUNT(*) AS n FROM exam_submissions WHERE assignment_id = ? "
+                        "AND status != 'doing'", (row["id"],)).fetchone()["n"]
+                    item["answered_students"] = max(conn.execute(
                         "SELECT COUNT(*) AS n FROM assignment_answers WHERE assignment_id = ?",
-                        (row["id"],)).fetchone()["n"]
-                    item["completed_students"] = done
+                        (row["id"],)).fetchone()["n"], exam_done)
+                    item["completed_students"] = max(done, exam_done)
                     item["student_count"] = len(students)
                 result.append(item)
             return result

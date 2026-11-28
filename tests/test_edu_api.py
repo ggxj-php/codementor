@@ -244,3 +244,29 @@ def test_teacher_can_view_exercise_detail(client):
     assert "hidden_tests" not in data["exercise"]
     assert data["tests"]
     assert client.get("/api/edu/teacher/exercises/13").status_code == 403
+
+
+def test_private_question_hidden_from_student_outline(client):
+    ex = client.post("/api/edu/admin/exercises", headers={"x-test-role": "teacher"},
+                     json={"chapter_id": 1, "type": "choice", "title": "内部题",
+                           "stem": "不公开题", "options": ["A. 1", "B. 2"],
+                           "answer": "A", "is_public": False}).json()["exercise"]
+    student_outline = client.get("/api/edu/courses/1/outline").json()["course"]
+    teacher_outline = client.get("/api/edu/courses/1/outline",
+                                 headers={"x-test-role": "teacher"}).json()["course"]
+    student_ids = [e["id"] for ch in student_outline["chapters"] for e in ch["exercises"]]
+    teacher_ids = [e["id"] for ch in teacher_outline["chapters"] for e in ch["exercises"]]
+    assert ex["id"] not in student_ids
+    assert ex["id"] in teacher_ids
+    assert client.get(f"/api/edu/exercises/{ex['id']}").status_code == 403
+
+
+def test_assignment_progress_after_exam_submit(client):
+    item = client.post("/api/edu/classes/1/assignments", headers={"x-test-role": "teacher"},
+                       json={"title": "进度考试", "exercise_ids": [1], "kind": "exam"}).json()["assignment"]
+    client.post(f"/api/edu/exams/{item['id']}/start", json={})
+    client.post(f"/api/edu/exams/{item['id']}/submit", json={"answers": ["B"]})
+    listing = client.get("/api/edu/classes/1/assignments").json()["assignments"]
+    target = next(a for a in listing if a["id"] == item["id"])
+    assert target["submitted"] is True
+    assert target["percent"] == 1.0

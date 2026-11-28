@@ -164,6 +164,7 @@ class ExerciseCreateRequest(BaseModel):
     attachment_data: str = ""
     attachment_name: str = ""
     language: str = "python"
+    is_public: bool = True
 
 
 @router.get("/courses")
@@ -177,7 +178,8 @@ def course_outline(course_id: int, request: Request):
     user = _user(request)
     if not store().can_access_course(user["id"], course_id):
         raise HTTPException(status_code=403, detail="你还没有加入这门课的班级，先去班级页加入")
-    outline = store().outline(course_id, user["id"])
+    outline = store().outline(course_id, user["id"],
+                              include_private=bool(user.get("is_admin")))
     if not outline:
         raise HTTPException(status_code=404, detail="课程不存在")
     return {"ok": True, "course": outline}
@@ -189,6 +191,8 @@ def get_exercise(exercise_id: int, request: Request):
     if not store().can_access_exercise(user["id"], exercise_id):
         raise HTTPException(status_code=403, detail="你还没有加入这门课的班级，先去班级页加入")
     exercise = store().get_exercise(exercise_id)
+    if exercise and not exercise.get("is_public") and not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="这道题暂未公开，等老师发布")
     if not exercise:
         raise HTTPException(status_code=404, detail="题目不存在")
     exercise.update(store().adjacent_exercises(exercise_id))
@@ -201,6 +205,8 @@ def run_code(payload: RunRequest, request: Request):
     if not store().can_access_exercise(user["id"], payload.exercise_id):
         raise HTTPException(status_code=403, detail="先加入这门课的班级")
     exercise = store().get_exercise(payload.exercise_id)
+    if exercise and not exercise.get("is_public") and not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="这道题暂未公开")
     if not exercise:
         raise HTTPException(status_code=404, detail="题目不存在")
     if exercise["type"] != "code":
@@ -238,6 +244,8 @@ def submit_attempt(payload: AttemptRequest, request: Request):
     if not store().can_access_exercise(user["id"], payload.exercise_id):
         raise HTTPException(status_code=403, detail="先加入这门课的班级")
     exercise = store().get_exercise(payload.exercise_id, include_answer=True)
+    if exercise and not exercise.get("is_public") and not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="这道题暂未公开")
     if not exercise:
         raise HTTPException(status_code=404, detail="题目不存在")
 
@@ -328,6 +336,8 @@ def get_hint(payload: HintRequest, request: Request):
     if not store().can_access_exercise(user["id"], payload.exercise_id):
         raise HTTPException(status_code=403, detail="先加入这门课的班级")
     exercise = store().get_exercise(payload.exercise_id)
+    if exercise and not exercise.get("is_public") and not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="这道题暂未公开")
     if not exercise:
         raise HTTPException(status_code=404, detail="题目不存在")
     attempt = store().get_attempt(payload.attempt_id) if payload.attempt_id else None
@@ -536,7 +546,7 @@ def admin_create_exercise(payload: ExerciseCreateRequest, request: Request):
         attachment_url=attachment.get("url", ""),
         attachment_name=attachment.get("name", ""),
         attachment_type=attachment.get("type", ""),
-        language=payload.language or "python")}
+        language=payload.language or "python", is_public=payload.is_public)}
 
 
 @router.delete("/admin/exercises/{exercise_id}")

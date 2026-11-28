@@ -104,6 +104,9 @@
             <button class="btn" type="button" id="add-option" style="margin-top:6px">＋ 添加选项</button>
           </div>
           <input id="exercise-answer" placeholder="标准答案" class="span2" />
+          <label class="span2 muted" style="display:flex;align-items:center;gap:6px">
+            <input type="checkbox" id="exercise-public" checked /> 公开到学生端（不勾选 = 只在题库里给老师组卷用）
+          </label>
           <div id="test-editor" class="span2" hidden style="border:1px solid var(--line);border-radius:10px;padding:10px">
             <b>测试点</b> <span class="muted">第一行作为示例（学生可见），其余作为隐藏用例</span>
             <div id="test-rows" style="margin-top:8px"></div>
@@ -209,7 +212,7 @@
             const shown = showAll ? exs : exs.slice(0, 6);
             return `<div style="margin:6px 0 6px 16px">
               <span>${esc(ch.title)}</span> <span class="muted">章节 #${ch.id} · ${exs.length} 题</span>
-              <div class="muted" style="margin-left:12px">${shown.map((ex) => `#${ex.id} ${esc(ex.title)}（${esc(ex.type)}）`).join(" · ") || "暂无题目"}</div>
+              <div class="muted" style="margin-left:12px">${shown.map((ex) => `#${ex.id} ${esc(ex.title)}（${esc(ex.type)}${ex.is_public === false ? " · 不公开" : ""}）`).join(" · ") || "暂无题目"}</div>
               ${exs.length > 6 ? `<button class="btn" data-expand="${ch.id}" style="padding:2px 8px;font-size:12px;margin-left:12px">${showAll ? "收起" : `显示全部 ${exs.length} 题`}</button>` : ""}
             </div>`;
           }).join("")}
@@ -381,11 +384,13 @@
           sample_tests: tests.sample_tests || [],
           hidden_tests: tests.hidden_tests || [],
           language: "python",
+          is_public: $("#exercise-public").checked,
           attachment_data: exerciseAttachment ? exerciseAttachment.data : "",
           attachment_name: exerciseAttachment ? exerciseAttachment.name : "",
         }});
         $("#exercise-title").value = ""; $("#exercise-stem").value = ""; $("#exercise-answer").value = "";
         exerciseAttachment = null; $("#exercise-file").value = ""; $("#exercise-file-tip").textContent = "可上传题目图片/附件（≤5MB）";
+        $("#exercise-public").checked = true;
         $("#test-rows").innerHTML = "";
         $("#exercise-option-rows").innerHTML = ""; syncExerciseType();
         loadContent(); CME.toast("题目已创建");
@@ -427,6 +432,9 @@
           ${qtype !== "code" ? `<div style="margin:6px 0"><div class="muted" style="font-size:12px">参考答案${qtype === "multi" ? "（如 A,C）" : ""}</div>
             <input id="ai-edit-answer" value="${esc(aiQuestion.answer || "")}" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px" /></div>` : ""}
           <p class="muted">${meta}</p>
+          <label class="muted" style="display:flex;align-items:center;gap:6px;margin:6px 0">
+            <input type="checkbox" id="ai-public" checked /> 公开到学生端
+          </label>
           <button class="btn primary" id="ai-save">保存到当前章节</button>`;
         $("#ai-save").onclick = saveAiQuestion;
       } catch (err) {
@@ -467,6 +475,7 @@
           difficulty: aiQuestion.difficulty || 2,
           sample_tests: aiQuestion.sample_tests || [],
           hidden_tests: aiQuestion.hidden_tests || [],
+          is_public: $("#ai-public") ? $("#ai-public").checked : true,
         }});
         CME.toast("编程题已保存，可在发布作业时勾选");
         aiQuestion = null;

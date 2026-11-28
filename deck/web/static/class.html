@@ -387,12 +387,14 @@
             ? `<span class="chip">完成 ${a.completed_students}/${a.student_count}</span>
                ${a.question_count ? `<span class="chip">已交 ${a.answered_students || 0}</span>` : ""}
                <button class="btn" data-withdraw="${a.id}" style="padding:4px 9px;font-size:12px;margin-left:6px">撤回</button>`
-            : `<div class="progress" style="margin-top:6px"><i style="width:${Math.round((a.percent || 0) * 100)}%"></i></div>
-               <span class="muted">进度 ${a.passed}/${a.total}</span>
-               ${a.question_count ? `<a class="btn" style="padding:4px 9px;font-size:12px;margin-left:6px" href="/assignment/${a.id}">去作答</a>` : ""}`}
+            : `${a.submitted
+                ? `<span class="chip">已交卷${a.exam_status === "pending" ? " · 待批改" : ""}</span>
+                   ${typeof a.my_score === "number" ? `<span class="chip">得分 ${Math.round(a.my_score * 100)}%</span>` : ""}`
+                : `<div class="progress" style="margin-top:6px"><i style="width:${Math.round((a.percent || 0) * 100)}%"></i></div>
+                   <span class="muted">进度 ${a.passed}/${a.total}</span>`}`}
           <div class="muted" style="margin-top:6px">${(a.exercises || []).map((e) => `#${e.id} ${esc(e.title)}`).join(" · ")}</div>
           <p style="margin:6px 0 0">
-            <a class="btn" style="padding:4px 9px;font-size:12px" href="/exam/${a.id}">${isTeacher ? "查看试卷" : "去作答"}</a>
+            <a class="btn" style="padding:4px 9px;font-size:12px" href="/exam/${a.id}">${isTeacher ? "查看试卷" : (a.submitted ? "查看成绩" : "去作答")}</a>
             ${isTeacher ? `<a class="btn" style="padding:4px 9px;font-size:12px" href="/exam-results/${a.id}">成绩 / 答卷</a>` : ""}
           </p>
         </div>`).join("");
