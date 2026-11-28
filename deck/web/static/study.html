@@ -175,7 +175,7 @@
         window.__guest = true;
         $("#auth-link").hidden = false;
         $("#logout").hidden = true;
-      } else if (meData.user.is_admin) {
+      } else if (meData.user.is_admin || meData.user.is_teacher) {
         $("#nav-teacher").hidden = false;
       }
       await Promise.all([loadPlan(), loadMastery(), loadCourse()]);

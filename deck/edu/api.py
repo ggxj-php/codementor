@@ -40,9 +40,16 @@ def _user_optional(request: Request) -> dict | None:
 
 def _teacher(request: Request) -> dict:
     user = _user(request)
-    if not user.get("is_admin"):
+    role = user.get("role") or ("admin" if user.get("is_admin") else "student")
+    approved = (user.get("approval_status") or "approved") == "approved"
+    if not (user.get("is_admin") or (role == "teacher" and approved)):
         raise HTTPException(status_code=403, detail="只有教师可以看这个")
     return user
+
+
+def _manage_course(user: dict, course_id: int) -> None:
+    if not store().can_manage_course(user["id"], course_id, is_admin=bool(user.get("is_admin"))):
+        raise HTTPException(status_code=403, detail="只能管理自己创建的课程")
 
 
 def _attempt_dict(row: dict) -> dict:
@@ -435,7 +442,7 @@ def _class_access(class_id: int, request: Request) -> tuple[dict, dict, str]:
     cls = store().get_class(class_id)
     if not cls:
         raise HTTPException(status_code=404, detail="班级不存在")
-    role = "teacher" if cls.get("teacher_user_id") == user["id"] else ""
+    role = "teacher" if (cls.get("teacher_user_id") == user["id"] or user.get("is_admin")) else ""
     if not role:
         with store().conn() as conn:
             row = conn.execute(
@@ -451,8 +458,9 @@ def _class_access(class_id: int, request: Request) -> tuple[dict, dict, str]:
 
 @router.get("/admin/content")
 def admin_content(request: Request):
-    _teacher(request)
-    return {"ok": True, "courses": store().admin_content()}
+    user = _teacher(request)
+    return {"ok": True, "courses": store().admin_content(
+        owner_user_id=user["id"], is_admin=bool(user.get("is_admin")))}
 
 
 @router.post("/admin/courses")
@@ -461,7 +469,8 @@ def admin_create_course(payload: CourseCreateRequest, request: Request):
     name = (payload.name or "").strip()
     if not name:
         raise HTTPException(status_code=400, detail="课程名不能为空")
-    course = store().create_course(name, payload.description, payload.kb_prefix)
+    course = store().create_course(name, payload.description, payload.kb_prefix,
+                                   owner_user_id=user["id"])
     # 每门课自动开一个「选课单元」：学生用课程码加入，课程之间学生互相独立
     cls = store().create_class(name, course["id"], user["id"],
                                term="", description=payload.description)
@@ -474,10 +483,12 @@ def admin_create_course(payload: CourseCreateRequest, request: Request):
 @router.post("/admin/courses/{course_id}/open")
 def admin_open_course(course_id: int, request: Request):
     user = _teacher(request)
-    courses = {c["id"]: c for c in store().admin_content()}
+    courses = {c["id"]: c for c in store().admin_content(
+        owner_user_id=user["id"], is_admin=bool(user.get("is_admin")))}
     course = courses.get(course_id)
     if not course:
-        raise HTTPException(status_code=404, detail="课程不存在")
+        raise HTTPException(status_code=404, detail="课程不存在或无权管理")
+    _manage_course(user, course_id)
     cls = None
     with store().conn() as conn:
         row = conn.execute("SELECT * FROM classes WHERE course_id = ? ORDER BY id LIMIT 1",
@@ -493,7 +504,8 @@ def admin_open_course(course_id: int, request: Request):
 
 @router.post("/admin/chapters")
 def admin_create_chapter(payload: ChapterCreateRequest, request: Request):
-    _teacher(request)
+    user = _teacher(request)
+    _manage_course(user, payload.course_id)
     if not (payload.title or "").strip():
         raise HTTPException(status_code=400, detail="章节名不能为空")
     return {"ok": True, "chapter": store().create_chapter(
@@ -502,7 +514,12 @@ def admin_create_chapter(payload: ChapterCreateRequest, request: Request):
 
 @router.post("/admin/generate_question")
 def admin_generate_question(payload: GenerateQuestionRequest, request: Request):
-    _teacher(request)
+    user = _teacher(request)
+    if payload.chapter_id:
+        chapter_course = store().chapter_context(payload.chapter_id)
+        if not chapter_course:
+            raise HTTPException(status_code=404, detail="章节不存在")
+        _manage_course(user, int(chapter_course["course_id"]))
     topic = (payload.topic or "").strip()
     if not topic:
         raise HTTPException(status_code=400, detail="先填一个出题主题")
@@ -565,7 +582,11 @@ def admin_generate_question(payload: GenerateQuestionRequest, request: Request):
 
 @router.post("/admin/exercises")
 def admin_create_exercise(payload: ExerciseCreateRequest, request: Request):
-    _teacher(request)
+    user = _teacher(request)
+    chapter_course = store().chapter_context(payload.chapter_id)
+    if not chapter_course:
+        raise HTTPException(status_code=404, detail="章节不存在")
+    _manage_course(user, int(chapter_course["course_id"]))
     if payload.type not in ("choice", "multi", "fill", "code", "analysis"):
         raise HTTPException(status_code=400, detail="题型只能是 choice/multi/fill/code/analysis")
     if not (payload.title or "").strip() or not (payload.stem or "").strip():
@@ -1113,9 +1134,16 @@ def class_leaderboard(class_id: int, request: Request):
     return {"ok": True, "leaderboard": items}
 
 
+def _teacher_class(class_id: int, request: Request):
+    user, cls, role = _class_access(class_id, request)
+    if role != "teacher":
+        raise HTTPException(status_code=403, detail="只能查看自己的课程")
+    return user, cls
+
+
 @router.get("/teacher/classes/{class_id}/overview")
 def teacher_overview(class_id: int, request: Request):
-    _teacher(request)
+    _teacher_class(class_id, request)
     data = store().class_overview(class_id)
     if not data:
         raise HTTPException(status_code=404, detail="班级不存在")
@@ -1124,7 +1152,7 @@ def teacher_overview(class_id: int, request: Request):
 
 @router.get("/teacher/classes/{class_id}/heatmap")
 def teacher_heatmap(class_id: int, request: Request):
-    _teacher(request)
+    _teacher_class(class_id, request)
     data = store().class_heatmap(class_id)
     if not data:
         raise HTTPException(status_code=404, detail="班级不存在")
@@ -1133,7 +1161,11 @@ def teacher_heatmap(class_id: int, request: Request):
 
 @router.get("/teacher/exercises/{exercise_id}")
 def teacher_exercise_detail(exercise_id: int, request: Request):
-    _teacher(request)
+    user = _teacher(request)
+    chapter = store().chapter_of_exercise(exercise_id)
+    if not chapter:
+        raise HTTPException(status_code=404, detail="题目不存在")
+    _manage_course(user, int(chapter["course_id"]))
     exercise = store().get_exercise(exercise_id, include_answer=True)
     if not exercise:
         raise HTTPException(status_code=404, detail="题目不存在")
@@ -1142,7 +1174,7 @@ def teacher_exercise_detail(exercise_id: int, request: Request):
 
 @router.get("/teacher/classes/{class_id}/ai-suspicion")
 def teacher_ai_suspicion(class_id: int, request: Request):
-    _teacher(request)
+    _teacher_class(class_id, request)
     rows = store().high_suspicion_attempts(class_id, threshold=55)
     return {"ok": True, "items": [
         {"attempt_id": r["id"], "user_id": r["user_id"], "name": _user_name(r["user_id"]),
@@ -1153,7 +1185,7 @@ def teacher_ai_suspicion(class_id: int, request: Request):
         for r in rows]}
 @router.get("/teacher/classes/{class_id}/students")
 def teacher_students(class_id: int, request: Request):
-    _teacher(request)
+    _teacher_class(class_id, request)
     return {"ok": True, "students": store().class_students(class_id)}
 
 

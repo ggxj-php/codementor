@@ -159,9 +159,14 @@
   <script>
     const { $, $$, api, esc, mathify } = CME;
     let content = [];
+    let currentUser = null;
     let currentCourseId = Number(localStorage.getItem("adminCourseId") || 0);
 
     function switchTab(name) {
+      if (currentUser && !currentUser.is_admin && (name === "users" || name === "services")) {
+        CME.toast("只有管理员可以访问这个模块");
+        name = "overview";
+      }
       if (name && location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
       $$(".admin-tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
       $$(".admin-panel").forEach((p) => p.classList.toggle("active", p.id === "panel-" + name));
@@ -186,8 +191,10 @@
 
     async function loadOverview() {
       try {
-        const [users, classes, health] = await Promise.all([
-          api("/api/admin/users?size=1"),
+        const users = currentUser && currentUser.is_admin
+          ? await api("/api/admin/users?size=1").catch(() => ({ total: "—" }))
+          : { total: "—" };
+        const [classes, health] = await Promise.all([
           api("/api/edu/classes/mine"),
           api("/api/edu/health"),
         ]);
@@ -321,9 +328,29 @@
 
     async function loadUsers() {
       const data = await api("/api/admin/users?size=50");
-      $("#user-list").innerHTML = `<table><thead><tr><th>ID</th><th>名字</th><th>角色</th><th>邀请码</th></tr></thead><tbody>` +
-        (data.users || []).map((u) => `<tr><td>${u.id}</td><td>${esc(u.name)}</td><td>${u.is_admin ? "教师/管理员" : "学生"}</td><td>${esc(u.invite_code || "")}</td></tr>`).join("") +
-        "</tbody></table>";
+      $("#user-list").innerHTML = `<table><thead><tr><th>名字</th><th>角色</th><th>学校 / 院系</th><th>状态</th><th></th></tr></thead><tbody>` +
+        (data.users || []).map((u) => {
+          const role = u.is_admin ? "管理员" : (u.is_teacher ? "教师" : "学生");
+          const pending = u.approval_status === "pending";
+          const status = u.disabled ? "封禁" : pending ? "待审核" : u.approval_status === "rejected" ? "已拒绝" : "正常";
+          return `<tr><td>${esc(u.name)}</td><td>${role}</td>
+            <td class="muted">${esc(u.school || "")} ${esc(u.department || "")}</td>
+            <td>${status}</td>
+            <td>${pending ? `<button class="btn" data-approve="${u.id}" style="padding:3px 8px;font-size:12px">通过</button>
+              <button class="btn" data-reject="${u.id}" style="padding:3px 8px;font-size:12px">拒绝</button>` : ""}</td></tr>`;
+        }).join("") + "</tbody></table>";
+      document.querySelectorAll("[data-approve]").forEach((btn) => {
+        btn.onclick = async () => {
+          try { await api(`/api/admin/users/${btn.dataset.approve}/approve`, { method: "POST", body: {} }); loadUsers(); }
+          catch (err) { CME.toast(err.message); }
+        };
+      });
+      document.querySelectorAll("[data-reject]").forEach((btn) => {
+        btn.onclick = async () => {
+          try { await api(`/api/admin/users/${btn.dataset.reject}/reject`, { method: "POST", body: {} }); loadUsers(); }
+          catch (err) { CME.toast(err.message); }
+        };
+      });
     }
 
     async function loadServices() {
@@ -541,8 +568,12 @@
     (async () => {
       try {
         const me = await api("/api/auth/me", { noRedirect: true });
-        if (!me.user.is_admin) { location.href = "/"; return; }
-        $("#who").textContent = me.user.name + "（教师）";
+        if (!me.user.is_admin && !me.user.is_teacher) { location.href = "/"; return; }
+        currentUser = me.user;
+        $("#who").textContent = me.user.name + (me.user.is_admin ? "（管理员）" : "（教师）");
+        if (!me.user.is_admin) {
+          $$('[data-tab="users"], [data-tab="services"]').forEach((b) => { b.style.display = "none"; });
+        }
         await loadContent();
         await loadOverview();
       } catch (err) {

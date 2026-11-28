@@ -123,7 +123,9 @@ def find_by_invite(code):
 # ---------------- 用户 ----------------
 
 
-def create_user(name, password, invited_by="", is_admin=False, note=""):
+def create_user(name, password, invited_by="", is_admin=False, note="",
+                role="student", approval_status="approved", school="",
+                department="", real_name="", phone=""):
     """直接建用户（命令行 / 后台 / 初始化用，不校验邀请码）。返回 (user, error)。"""
     name = (name or "").strip()
     err = check_name(name) or check_password(password)
@@ -144,20 +146,27 @@ def create_user(name, password, invited_by="", is_admin=False, note=""):
             code = new_invite_code()
         cur = conn.execute(
             "INSERT INTO users (name, password_hash, invite_code, invited_by, created_at, "
-            "                   is_admin, disabled, note, last_login) "
-            "VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)",
+            "                   is_admin, disabled, note, last_login, role, approval_status,"
+            "                   school, department, real_name, phone) "
+            "VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)",
             (name, hash_password(password), code, invited_by, now,
-             1 if is_admin else 0, note or "", now),
+             1 if is_admin else 0, note or "", now,
+             "admin" if is_admin else (role or "student"),
+             approval_status or "approved", school or "", department or "",
+             real_name or "", phone or ""),
         )
         user_id = cur.lastrowid
     return {"id": user_id, "name": name, "invite_code": code,
             "invited_by": invited_by, "created_at": now,
             "is_admin": bool(is_admin), "disabled": False, "ban_until": 0.0,
-            "note": note or ""}, ""
+            "note": note or "", "role": "admin" if is_admin else (role or "student"),
+            "approval_status": approval_status or "approved",
+            "school": school or "", "department": department or "",
+            "real_name": real_name or "", "phone": phone or ""}, ""
 
 
 def register(name, password, invite):
-    """邀请码注册。返回 (user, error)。"""
+    """学生邀请码注册。返回 (user, error)。"""
     name = (name or "").strip()
     code = (invite or "").strip().upper()
     if not code:
@@ -168,7 +177,18 @@ def register(name, password, invite):
     inviter = find_by_invite(code)
     if not inviter:
         return None, "邀请码不对，检查一下大小写和有没有漏字符"
-    return create_user(name, password, invited_by=inviter["name"])
+    return create_user(name, password, invited_by=inviter["name"], role="student")
+
+
+def register_teacher(name, password, school="", department="", real_name="", phone=""):
+    """教师注册：不需要邀请码，但需要管理员审核。返回 (user, error)。"""
+    school = (school or "").strip()
+    if not school:
+        return None, "教师注册需要填写学校名称"
+    return create_user(name, password, invited_by="teacher-register",
+                       role="teacher", approval_status="pending",
+                       school=school, department=(department or "").strip(),
+                       real_name=(real_name or "").strip(), phone=(phone or "").strip())
 
 
 def find_by_name(name):
@@ -206,6 +226,9 @@ def lookup(name, password):
         return user, "banned"
     if not verify_password(password, user["password_hash"]):
         return None, "bad"
+    approval = user.get("approval_status") or "approved"
+    if user.get("role") == "teacher" and approval != "approved":
+        return user, "pending" if approval == "pending" else "rejected"
     with db.cursor() as conn:
         conn.execute("UPDATE users SET last_login = ? WHERE id = ?",
                      (time.time(), user["id"]))
@@ -264,6 +287,13 @@ def public_user(user):
             "invite_code": user["invite_code"],
             "invited_by": user.get("invited_by", ""),
             "is_admin": bool(user.get("is_admin")),
+            "role": user.get("role") or ("admin" if user.get("is_admin") else "student"),
+            "is_teacher": (user.get("role") in ("teacher", "admin")) or bool(user.get("is_admin")),
+            "approval_status": user.get("approval_status") or "approved",
+            "school": user.get("school") or "",
+            "department": user.get("department") or "",
+            "real_name": user.get("real_name") or "",
+            "phone": user.get("phone") or "",
             "disabled": bool(user.get("disabled")),
             "ban_until": float(user.get("ban_until") or 0),
             "banned": is_banned(user),

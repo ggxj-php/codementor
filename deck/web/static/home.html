@@ -139,7 +139,7 @@
     function renderClasses() {
       const box = $("#class-box");
       if (!classes.length) {
-        if (user.is_admin) {
+        if (user.is_admin || user.is_teacher) {
           box.innerHTML = `<p>还没有课程。</p><a class="btn primary" href="/class">创建课程</a>`;
         } else {
           box.innerHTML = `<p>还没有加入课程。</p>
@@ -298,8 +298,8 @@
         user = meData.user;
         $("#who").textContent = user.name;
         $("#hello").textContent = `你好，${user.name}`;
-        $("#hello-sub").textContent = user.is_admin ? "教师工作台 · 今天也看一下课程学情" : "今天也把一道题彻底弄懂";
-        if (user.is_admin) {
+        $("#hello-sub").textContent = (user.is_admin || user.is_teacher) ? "教师工作台 · 今天也看一下课程学情" : "今天也把一道题彻底弄懂";
+        if (user.is_admin || user.is_teacher) {
           $("#nav-teacher").hidden = false;
           $("#quick-teacher").hidden = false;
         }

@@ -163,7 +163,7 @@
     async function load() {
       try {
         const me = await api("/api/auth/me", { noRedirect: true });
-        if (!me.user.is_admin) { location.href = "/"; return; }
+        if (!me.user.is_admin && !me.user.is_teacher) { location.href = "/"; return; }
         $("#who").textContent = me.user.name;
         const [paperData, subData] = await Promise.all([
           api(`/api/edu/exams/${examId}`),

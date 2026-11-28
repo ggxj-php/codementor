@@ -112,8 +112,10 @@ def admin_page(request: Request):
     user = _current_user(request)
     if not user:
         return RedirectResponse(url="/login?next=/admin", status_code=303)
-    if not user.get("is_admin"):
-        raise HTTPException(status_code=403, detail="要管理员权限")
+    role = user.get("role") or ("admin" if user.get("is_admin") else "student")
+    approved = (user.get("approval_status") or "approved") == "approved"
+    if not (user.get("is_admin") or (role == "teacher" and approved)):
+        raise HTTPException(status_code=403, detail="需要教师或管理员权限")
     return FileResponse(os.path.join(STATIC_DIR, "admin-v2.html"))
 
 
@@ -618,6 +620,9 @@ _NAME_ERR = "用户名 3~20 位，只能中文 / 字母 / 数字 / _ -"
 def _user_row(row):
     item = dict(row)
     item["is_admin"] = bool(item.get("is_admin"))
+    item["is_teacher"] = (item.get("role") == "teacher") or item["is_admin"]
+    item["role"] = item.get("role") or ("admin" if item["is_admin"] else "student")
+    item["approval_status"] = item.get("approval_status") or "approved"
     item["disabled"] = bool(item.get("disabled"))
     item["ban_until"] = float(item.get("ban_until") or 0)
     item["banned"] = auth.is_banned(item)          # 临时封禁到期后这里就是 False
@@ -700,7 +705,8 @@ def list_users(request: Request, page: int = 1, size: int = 10):
         page, size, pages, offset = analytics.page_bounds(total, page, size)
         rows = conn.execute(
             "SELECT id, name, invite_code, invited_by, created_at, is_admin, disabled, "
-            "       ban_until, note, last_login, last_active, "
+            "       ban_until, note, last_login, last_active, role, approval_status, "
+            "       school, department, real_name, phone, "
             "       (SELECT ip FROM auth_tokens t WHERE t.user_id = users.id "
             "        ORDER BY t.created_at DESC LIMIT 1) AS last_ip "
             "FROM users ORDER BY COALESCE(last_active, 0) DESC, id "
@@ -776,6 +782,29 @@ class UserUpdate(BaseModel):
     ban_minutes: int | None = None
     note: str | None = None
     password: str | None = None
+
+
+@router.post("/api/admin/users/{user_id}/approve")
+def approve_teacher(user_id: int, request: Request):
+    _require(request)
+    target = auth.find_by_id(user_id)
+    if not target:
+        raise HTTPException(status_code=404, detail="没有这个用户")
+    with db.cursor() as conn:
+        conn.execute("UPDATE users SET approval_status = 'approved', role = 'teacher', "
+                     "disabled = 0 WHERE id = ?", (user_id,))
+    return {"ok": True}
+
+
+@router.post("/api/admin/users/{user_id}/reject")
+def reject_teacher(user_id: int, request: Request):
+    _require(request)
+    target = auth.find_by_id(user_id)
+    if not target:
+        raise HTTPException(status_code=404, detail="没有这个用户")
+    with db.cursor() as conn:
+        conn.execute("UPDATE users SET approval_status = 'rejected' WHERE id = ?", (user_id,))
+    return {"ok": True}
 
 
 @router.patch("/api/admin/users/{user_id}")

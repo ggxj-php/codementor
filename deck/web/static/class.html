@@ -96,7 +96,7 @@
       if (!selectedId && classes.length) selectedId = classes[0].id;
       const box = $("#class-list");
       if (!classes.length) {
-        box.innerHTML = me.is_admin
+        box.innerHTML = (me.is_admin || me.is_teacher)
           ? "还没有课程，先在上面创建一个。"
           : "还没有加入课程，用课程码加入。";
         return;
@@ -509,7 +509,7 @@
       const meData = await api("/api/auth/me");
       me = meData.user;
       $("#who").textContent = me.name;
-      if (me.is_admin) {
+      if (me.is_admin || me.is_teacher) {
         $("#nav-teacher").hidden = false;
         $("#create-card").hidden = false;
         $("#create-course-btn").onclick = async () => {

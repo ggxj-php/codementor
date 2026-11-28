@@ -109,6 +109,15 @@ class EduStore:
             conn.execute("ALTER TABLE attempts ADD COLUMN ai_suspicion REAL DEFAULT 0")
         if "ai_suspicion_detail" not in attempt_cols:
             conn.execute("ALTER TABLE attempts ADD COLUMN ai_suspicion_detail TEXT")
+        course_cols = {row["name"] for row in conn.execute("PRAGMA table_info(courses)")}
+        if "owner_user_id" not in course_cols:
+            conn.execute("ALTER TABLE courses ADD COLUMN owner_user_id INTEGER DEFAULT 0")
+        # 老课程归属补到开课老师
+        conn.execute(
+            "UPDATE courses SET owner_user_id = ("
+            " SELECT teacher_user_id FROM classes c WHERE c.course_id = courses.id ORDER BY c.id LIMIT 1"
+            ") WHERE COALESCE(owner_user_id, 0) = 0"
+        )
         exercise_cols = {row["name"] for row in conn.execute("PRAGMA table_info(exercises)")}
         for name, ddl in (
             ("attachment_url", "TEXT"),
@@ -769,10 +778,28 @@ class EduStore:
 
     # ---------- 内容管理（教师后台） ----------
 
-    def admin_content(self) -> list:
+    def course_owner_id(self, course_id: int) -> int:
+        with self.conn() as conn:
+            row = conn.execute("SELECT owner_user_id FROM courses WHERE id = ?",
+                               (course_id,)).fetchone()
+            return int(row["owner_user_id"] or 0) if row else 0
+
+    def can_manage_course(self, user_id: int, course_id: int, is_admin: bool = False) -> bool:
+        if is_admin:
+            return True
+        return self.course_owner_id(course_id) == int(user_id)
+
+    def admin_content(self, owner_user_id: int = 0, is_admin: bool = False) -> list:
         with self.conn() as conn:
             result = []
-            for course in conn.execute("SELECT * FROM courses ORDER BY id"):
+            sql = "SELECT * FROM courses"
+            args = ()
+            if not is_admin and owner_user_id:
+                sql += " WHERE owner_user_id = ?"
+                args = (owner_user_id,)
+            elif not is_admin:
+                return []
+            for course in conn.execute(sql + " ORDER BY id", args):
                 item = dict(course)
                 item["chapters"] = []
                 for chapter in conn.execute(
@@ -792,13 +819,15 @@ class EduStore:
                 result.append(item)
             return result
 
-    def create_course(self, name: str, description: str = "", kb_prefix: str = "") -> dict:
+    def create_course(self, name: str, description: str = "", kb_prefix: str = "",
+                      owner_user_id: int = 0) -> dict:
         with self.conn() as conn:
             cur = conn.execute(
-                "INSERT INTO courses(name, description, kb_prefix) VALUES (?,?,?)",
-                (name, description, kb_prefix),
+                "INSERT INTO courses(name, description, kb_prefix, owner_user_id) VALUES (?,?,?,?)",
+                (name, description, kb_prefix, int(owner_user_id or 0)),
             )
-            return {"id": int(cur.lastrowid), "name": name, "description": description}
+            return {"id": int(cur.lastrowid), "name": name, "description": description,
+                    "owner_user_id": int(owner_user_id or 0)}
 
     def create_chapter(self, course_id: int, title: str, order_no: int = 0,
                        kp_tags: list | None = None) -> dict:

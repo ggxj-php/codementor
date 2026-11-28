@@ -99,12 +99,21 @@ def _migrate(conn):
         "note": "TEXT NOT NULL DEFAULT ''",
         "last_login": "REAL NOT NULL DEFAULT 0",
         "last_active": "REAL NOT NULL DEFAULT 0",
+        "role": "TEXT NOT NULL DEFAULT 'student'",
+        "approval_status": "TEXT NOT NULL DEFAULT 'approved'",
+        "school": "TEXT NOT NULL DEFAULT ''",
+        "department": "TEXT NOT NULL DEFAULT ''",
+        "real_name": "TEXT NOT NULL DEFAULT ''",
+        "phone": "TEXT NOT NULL DEFAULT ''",
     }
     for name, ddl in additions.items():
         if name not in user_cols:
             conn.execute(f"ALTER TABLE users ADD COLUMN {name} {ddl}")
     # 老用户以前没记 last_login（默认 0）：按「注册即上次登录」补成注册时间
     conn.execute("UPDATE users SET last_login = created_at WHERE last_login = 0")
+    # 兼容老数据：管理员/普通用户补上角色
+    conn.execute("UPDATE users SET role = 'admin' WHERE is_admin = 1 AND (role IS NULL OR role = '')")
+    conn.execute("UPDATE users SET role = 'student' WHERE is_admin = 0 AND (role IS NULL OR role = '')")
 
 
 def init():

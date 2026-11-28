@@ -375,6 +375,11 @@ class AuthRequest(BaseModel):
     name: str = ""
     password: str = ""
     invite: str = ""
+    role: str = "student"
+    school: str = ""
+    department: str = ""
+    real_name: str = ""
+    phone: str = ""
     # 只有注册要填：图形验证码的 id 和用户看到的答案
     captcha_id: str = ""
     captcha: str = ""
@@ -398,6 +403,14 @@ def register(req: AuthRequest, request: Request):
     ok, why = captcha.verify(req.captcha_id, req.captcha)
     if not ok:
         raise HTTPException(status_code=400, detail=why)
+    if req.role == "teacher":
+        user, err = auth.register_teacher(
+            req.name, req.password, school=req.school, department=req.department,
+            real_name=req.real_name, phone=req.phone)
+        if err:
+            raise HTTPException(status_code=400, detail=err)
+        return JSONResponse({"ok": True, "pending": True,
+                             "detail": "教师注册已提交，等待管理员审核后即可登录"})
     user, err = auth.register(req.name, req.password, req.invite)
     if err:
         raise HTTPException(status_code=400, detail=err)
@@ -429,6 +442,9 @@ def login(req: AuthRequest, request: Request):
         )
     if not user:
         raise HTTPException(status_code=401, detail="用户名或密码不对")
+    if reason in ("pending", "rejected"):
+        detail = "教师账号待管理员审核" if reason == "pending" else "教师注册未通过审核"
+        raise HTTPException(status_code=403, detail=detail)
     token = auth.issue_token(user["id"], ip, request.headers.get("user-agent", ""))
     resp = JSONResponse({"ok": True, "user": auth.public_user(user)})
     _set_login_cookie(resp, token, request)

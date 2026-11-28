@@ -88,6 +88,13 @@
 
       <form id="register-form" hidden>
         <div class="field">
+          <label>注册身份</label>
+          <label style="display:flex;gap:14px;align-items:center;margin-top:4px">
+            <span><input type="radio" name="reg-role" value="student" checked /> 学生</span>
+            <span><input type="radio" name="reg-role" value="teacher" /> 教师</span>
+          </label>
+        </div>
+        <div class="field">
           <label>用户名</label>
           <input id="reg-name" autocomplete="username" placeholder="3~20 个字" required />
         </div>
@@ -95,10 +102,29 @@
           <label>密码</label>
           <input id="reg-password" type="password" autocomplete="new-password" placeholder="至少 8 位" required />
         </div>
-        <div class="field">
+        <div class="field" id="student-invite-field">
           <label>邀请码</label>
-          <input id="reg-invite" placeholder="找老师或已注册同学要" required />
+          <input id="reg-invite" placeholder="找老师或已注册同学要" />
           <p class="invite-tip">邀请码是<b>注册用的</b>，不是课程码；课程码在登录后首页/课程页加入时使用。</p>
+        </div>
+        <div id="teacher-fields" hidden>
+          <div class="field">
+            <label>学校名称</label>
+            <input id="reg-school" placeholder="如：XX 大学" />
+          </div>
+          <div class="field">
+            <label>真实姓名</label>
+            <input id="reg-realname" placeholder="用于管理员审核" />
+          </div>
+          <div class="field">
+            <label>院系 / 学院</label>
+            <input id="reg-department" placeholder="如：计算机学院" />
+          </div>
+          <div class="field">
+            <label>联系电话（可选）</label>
+            <input id="reg-phone" placeholder="方便管理员联系" />
+          </div>
+          <p class="invite-tip">教师注册<b>不需要邀请码</b>，提交后等管理员审核通过才能登录。</p>
         </div>
         <div class="field">
           <label>图形验证码</label>
@@ -190,13 +216,24 @@
       btn.disabled = true;
       msg("");
       try {
-        await post("/api/auth/register", {
+        const role = regRole();
+        const data = await post("/api/auth/register", {
           name: $("#reg-name").value.trim(),
           password: $("#reg-password").value,
           invite: $("#reg-invite").value.trim().toUpperCase(),
+          role,
+          school: $("#reg-school").value.trim(),
+          department: $("#reg-department").value.trim(),
+          real_name: $("#reg-realname").value.trim(),
+          phone: $("#reg-phone").value.trim(),
           captcha_id: captchaId,
           captcha: $("#reg-captcha").value.trim(),
         });
+        if (data.pending) {
+          setMode("login");
+          msg(data.detail || "教师注册已提交，等待管理员审核", true);
+          return;
+        }
         location.href = next;
       } catch (err) {
         msg(err.message);
@@ -205,6 +242,21 @@
         btn.disabled = false;
       }
     };
+
+    function regRole() {
+      return document.querySelector('input[name="reg-role"]:checked')?.value || "student";
+    }
+
+    function syncRegisterRole() {
+      const teacher = regRole() === "teacher";
+      $("#student-invite-field").hidden = teacher;
+      $("#teacher-fields").hidden = !teacher;
+      $("#reg-invite").required = !teacher;
+      $("#reg-school").required = teacher;
+      $("#reg-submit").textContent = teacher ? "提交教师注册（待审核）" : "注册并登录";
+    }
+    document.querySelectorAll('input[name="reg-role"]').forEach((el) => { el.onchange = syncRegisterRole; });
+    syncRegisterRole();
 
     $("#tab-login").onclick = () => setMode("login");
     $("#tab-register").onclick = () => setMode("register");

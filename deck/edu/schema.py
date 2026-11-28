@@ -7,7 +7,8 @@ CREATE TABLE IF NOT EXISTS courses (
     id          INTEGER PRIMARY KEY,
     name        TEXT NOT NULL,
     description TEXT,
-    kb_prefix   TEXT
+    kb_prefix   TEXT,
+    owner_user_id INTEGER DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS chapters (

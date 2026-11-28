@@ -78,7 +78,7 @@
     async function load() {
       try {
         const me = await api("/api/auth/me");
-        $("#who").textContent = me.user.name + (me.user.is_admin ? "（教师）" : "");
+        $("#who").textContent = me.user.name + ((me.user.is_admin ? "（管理员）" : me.user.is_teacher ? "（教师）" : ""));
       } catch (e) {}
       const classes = (await api("/api/edu/teacher/classes")).classes || [];
       if (!classes.length) {

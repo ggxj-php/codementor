@@ -287,7 +287,7 @@
           CME.toast("邀请码已复制：" + me.invite_code);
         };
       }
-      if (me.is_admin) $("#nav-teacher").hidden = false;
+      if (me.is_admin || me.is_teacher) $("#nav-teacher").hidden = false;
       await refreshHistory();
       if (sessionId) await loadSession(sessionId);
     })();
