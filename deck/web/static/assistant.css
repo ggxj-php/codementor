@@ -102,3 +102,11 @@ body {
 .msg .bubble:empty { display: none; }
 .a-status { margin: 0 0 0 4px !important; align-self: center; white-space: nowrap; }
 .a-status:empty { display: none; }
+
+/* 自己的消息：气泡在左、头像贴最右，符合聊天 App 习惯 */
+.msg.user { flex-direction: row-reverse; }
+.msg.user .bubble { border-bottom-right-radius: 4px; border-bottom-left-radius: 14px; }
+
+.msg.user { flex-direction: row; }
+.msg.user .bubble { order: 1; }
+.msg.user .avatar { order: 2; }
