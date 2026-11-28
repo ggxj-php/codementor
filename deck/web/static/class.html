@@ -133,9 +133,12 @@
             </select>
             <span class="muted">关闭则简答题等老师手动批改</span>
           </div>
-          <div class="row" style="margin-bottom:8px;align-items:center">
+          <div class="row" style="margin-bottom:8px;align-items:center;flex-wrap:wrap">
             <label class="muted"><input type="checkbox" id="asg-nopaste" /> 禁止粘贴/复制</label>
             <label class="muted"><input type="checkbox" id="asg-warnswitch" /> 切屏提醒</label>
+            <span id="switch-limit-wrap" hidden class="muted" style="display:inline-flex;align-items:center;gap:6px">
+              切屏超过 <input id="asg-switchlimit" type="number" min="0" value="0" style="width:54px;padding:5px;border:1px solid var(--line);border-radius:7px" /> 次自动交卷（0=只提醒）
+            </span>
           </div>
           <textarea id="asg-desc" placeholder="作业说明（可选）：想发点新内容、阅读材料、讨论题，写在这里" style="width:100%;min-height:70px;padding:9px;border:1px solid var(--line);border-radius:9px;margin-bottom:8px"></textarea>
           <div class="card" style="background:#f7f9ff;border:1px solid #dbe5ff;padding:10px;margin-bottom:8px">
@@ -171,6 +174,7 @@
         await renderAssignmentForm(cls);
         $("#asg-create").onclick = createAssignment;
         $("#add-question").onclick = addQuestionBlock;
+        $("#asg-warnswitch").onchange = () => { $("#switch-limit-wrap").hidden = !$("#asg-warnswitch").checked; };
       }
       renderAssignments(cls.assignments || [], isTeacher);
     }
@@ -367,6 +371,7 @@
           ai_strictness: Number($("#asg-strictness").value),
           no_paste: $("#asg-nopaste").checked,
           warn_switch: $("#asg-warnswitch").checked,
+          switch_limit: $("#asg-warnswitch").checked ? (Number($("#asg-switchlimit").value) || 0) : 0,
         }});
         toast("作业已发布"); loadDetail();
       } catch (err) { toast(err.message); }
@@ -382,7 +387,8 @@
           <span class="muted">· ${a.total} 道题库题${a.question_count ? ` + ${a.question_count} 道自定义题` : ""}
           ${a.due_at ? ` · 截止 ${new Date(a.due_at * 1000).toLocaleString()}` : ""}
           ${a.duration_minutes ? ` · 限时 ${a.duration_minutes} 分钟` : ""}
-          ${a.ai_grade ? ` · AI判简答（${a.ai_strictness >= 4 ? "严格" : a.ai_strictness <= 2 ? "宽松" : "标准"}）` : ""}</span>
+          ${a.ai_grade ? ` · AI判简答（${a.ai_strictness >= 4 ? "严格" : a.ai_strictness <= 2 ? "宽松" : "标准"}）` : ""}
+          ${a.warn_switch ? ` · 切屏${a.switch_limit ? ` ${a.switch_limit} 次自动交卷` : "提醒"}` : ""}</span>
           ${a.description ? `<div class="muted" style="margin-top:6px;white-space:pre-wrap">${esc(a.description)}</div>` : ""}
           ${isTeacher
             ? `<span class="chip">完成 ${a.completed_students}/${a.student_count}</span>

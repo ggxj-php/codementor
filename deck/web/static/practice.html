@@ -122,8 +122,15 @@
         `样例 ${i + 1}\n输入：${s.input}\n输出：${s.expected}`).join("\n\n");
 
       if (exercise.type === "code") {
-        $("#answer-area").innerHTML = `<textarea id="code"></textarea>`;
+        $("#answer-area").innerHTML = `<textarea id="code"></textarea>
+          <div style="margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:10px;background:#f8faff">
+            <b>调试代码</b> <span class="muted" style="font-size:12px">只运行你自己输入的测试，不跑题目测试点</span>
+            <textarea id="debug-input" placeholder="输入自定义测试数据（stdin）" style="width:100%;min-height:70px;margin-top:6px;padding:8px;border:1px solid var(--line);border-radius:8px;font-family:ui-monospace,Consolas,monospace"></textarea>
+            <p style="margin:6px 0 0"><button class="btn" type="button" id="debug-run">调试运行</button></p>
+            <pre id="debug-output" class="muted" style="white-space:pre-wrap;margin:8px 0 0"></pre>
+          </div>`;
         $("#code").value = exercise.starter_code || "";
+        $("#debug-run").onclick = debugRun;
         $("#run-btn").style.display = "";
       } else if (exercise.type === "choice") {
         $("#answer-area").innerHTML = (exercise.options || []).map((opt, i) =>
@@ -148,6 +155,24 @@
     }
 
     function showResult(html) { $("#result").innerHTML = html; }
+
+    async function debugRun() {
+      const code = $("#code").value || "";
+      const input = $("#debug-input").value || "";
+      const out = $("#debug-output");
+      if (!code.trim()) { CME.toast("先写代码"); return; }
+      out.textContent = "运行中…";
+      try {
+        const data = await api(`/api/edu/exercises/${exercise.id}/debug`, {
+          method: "POST", body: { code, input },
+        });
+        out.textContent = "输出：\n" + (data.stdout || "（无输出）")
+          + (data.stderr ? "\n\n错误：\n" + data.stderr : "")
+          + (data.error ? "\n\n错误：" + data.error : "");
+      } catch (err) {
+        out.textContent = "运行失败：" + err.message;
+      }
+    }
 
     async function runSamples() {
       if (!exercise || exercise.type !== "code") return;

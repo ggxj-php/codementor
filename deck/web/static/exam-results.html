@@ -71,7 +71,8 @@
             <h2 style="margin:0">${esc(stu.name)}</h2>
             <span class="chip">${stu.status === "pending" ? "待批改" : "已批改"}</span>
             <b>${Math.round((stu.score || 0) * 100)}%</b>
-            <button class="btn primary" data-save="${stu.user_id}" style="margin-left:auto">保存批改</button>
+            <button class="btn primary" data-save="${stu.user_id}">保存批改</button>
+            <button class="btn" data-reset="${stu.user_id}" style="margin-left:8px">重置答卷</button>
           </div>
           ${rows}
         </div>`;
@@ -81,6 +82,16 @@
         ${assignment.ai_grade ? ` · AI 判简答（${assignment.ai_strictness >= 4 ? "严格" : assignment.ai_strictness <= 2 ? "宽松" : "标准"}）` : " · 简答题手动批改"}</p></div>` + cards;
       document.querySelectorAll("[data-save]").forEach((btn) => {
         btn.onclick = () => saveGrades(Number(btn.dataset.save), btn);
+      });
+      document.querySelectorAll("[data-reset]").forEach((btn) => {
+        btn.onclick = async () => {
+          if (!confirm("重置这名学生的答卷？重置后学生可以重新开始作答。")) return;
+          try {
+            await api(`/api/edu/exams/${examId}/submissions/${btn.dataset.reset}`, { method: "DELETE" });
+            CME.toast("已重置");
+            load();
+          } catch (err) { CME.toast(err.message); }
+        };
       });
       CME.typeset($("#page"));
     }

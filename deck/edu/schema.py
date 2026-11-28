@@ -117,7 +117,8 @@ CREATE TABLE IF NOT EXISTS assignments (
     ai_grade     INTEGER DEFAULT 0,
     ai_strictness INTEGER DEFAULT 3,
     no_paste     INTEGER DEFAULT 0,
-    warn_switch  INTEGER DEFAULT 0
+    warn_switch  INTEGER DEFAULT 0,
+    switch_limit INTEGER DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS exam_submissions (

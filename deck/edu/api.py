@@ -67,6 +67,11 @@ class RunRequest(BaseModel):
     code: str = ""
 
 
+class DebugCodeRequest(BaseModel):
+    code: str = ""
+    input: str = ""
+
+
 class AttemptRequest(BaseModel):
     exercise_id: int
     code: str = ""
@@ -105,6 +110,7 @@ class AssignmentCreateRequest(BaseModel):
     ai_strictness: int = 3
     no_paste: bool = False
     warn_switch: bool = False
+    switch_limit: int = 0
 
 
 class ExamSubmitRequest(BaseModel):
@@ -236,6 +242,28 @@ def _grade_non_code(exercise: dict, submitted: str) -> tuple[str, float]:
     else:
         ok = got.lower() == expected.lower() and bool(got)
     return ("pass", 1.0) if ok else ("fail", 0.0)
+
+
+@router.post("/exercises/{exercise_id}/debug")
+def debug_code(exercise_id: int, payload: DebugCodeRequest, request: Request):
+    user = _user(request)
+    if not store().can_access_exercise(user["id"], exercise_id):
+        raise HTTPException(status_code=403, detail="先加入这门课的班级")
+    exercise = store().get_exercise(exercise_id)
+    if not exercise or exercise.get("type") != "code":
+        raise HTTPException(status_code=400, detail="只有编程题可以调试")
+    if not exercise.get("is_public") and not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="这道题暂未公开")
+    code = payload.code or ""
+    if not code.strip():
+        raise HTTPException(status_code=400, detail="先写点代码")
+    judgment = judge.judge_code(
+        exercise_id, code,
+        [{"input": payload.input or "", "expected": "__debug_expected_never_matches__"}],
+    )
+    return {"ok": True, "stdout": judgment.stdout, "stderr": judgment.stderr,
+            "error": judgment.error, "elapsed_ms": judgment.elapsed_ms,
+            "verdict": judgment.verdict}
 
 
 @router.post("/attempts")
@@ -635,7 +663,8 @@ def create_assignment(class_id: int, payload: AssignmentCreateRequest, request: 
                                      ai_grade=payload.ai_grade,
                                      ai_strictness=payload.ai_strictness,
                                      no_paste=payload.no_paste,
-                                     warn_switch=payload.warn_switch)
+                                     warn_switch=payload.warn_switch,
+                                     switch_limit=payload.switch_limit)
     return {"ok": True, "assignment": item}
 
 
@@ -788,9 +817,21 @@ def exam_paper(assignment_id: int, request: Request):
             raise HTTPException(status_code=400, detail="已过截止时间")
     return {
         "ok": True,
-        "assignment": {k: assignment.get(k) for k in (
-            "id", "title", "description", "kind", "due_at", "duration_minutes", "start_at",
-            "class_id", "ai_grade", "ai_strictness", "no_paste", "warn_switch")},
+        "assignment": {
+            "id": assignment.get("id"),
+            "title": assignment.get("title"),
+            "description": assignment.get("description") or "",
+            "kind": assignment.get("kind"),
+            "due_at": assignment.get("due_at"),
+            "duration_minutes": assignment.get("duration_minutes") or 0,
+            "start_at": assignment.get("start_at"),
+            "class_id": assignment.get("class_id"),
+            "ai_grade": bool(assignment.get("ai_grade")),
+            "ai_strictness": int(assignment.get("ai_strictness") or 3),
+            "no_paste": bool(assignment.get("no_paste")),
+            "warn_switch": bool(assignment.get("warn_switch")),
+            "switch_limit": int(assignment.get("switch_limit") or 0),
+        },
         "questions": _exam_paper(assignment),
         "submission": submission,
         "server_time": now,
@@ -886,6 +927,19 @@ def exam_submissions(assignment_id: int, request: Request):
          "score": r["score"], "status": r["status"], "submitted_at": r["submitted_at"],
          "answers": r.get("answers") or [], "details": r.get("details") or []}
         for r in rows]}
+
+
+@router.delete("/exams/{assignment_id}/submissions/{student_id}")
+def exam_reset_submission(assignment_id: int, student_id: int, request: Request):
+    _user(request)
+    assignment = store().get_assignment(assignment_id)
+    if not assignment:
+        raise HTTPException(status_code=404, detail="作业/考试不存在")
+    _, _, role = _class_access(assignment["class_id"], request)
+    if role != "teacher":
+        raise HTTPException(status_code=403, detail="只有教师可以重置")
+    store().delete_exam_submission(assignment_id, student_id)
+    return {"ok": True}
 
 
 @router.post("/exams/{assignment_id}/grade/{student_id}")

@@ -279,3 +279,21 @@ def test_teacher_can_view_expired_exam(client):
     assert client.get(f"/api/edu/exams/{item['id']}",
                       headers={"x-test-role": "teacher"}).status_code == 200
     assert client.get(f"/api/edu/exams/{item['id']}").status_code == 400
+
+
+def test_exam_switch_limit_setting(client):
+    item = client.post("/api/edu/classes/1/assignments", headers={"x-test-role": "teacher"},
+                       json={"title": "切屏限制", "exercise_ids": [1], "kind": "exam",
+                             "warn_switch": True, "switch_limit": 2}).json()["assignment"]
+    paper = client.get(f"/api/edu/exams/{item['id']}").json()
+    assert paper["assignment"]["warn_switch"] is True
+    assert paper["assignment"]["switch_limit"] == 2
+
+
+def test_custom_input_debug_code(client):
+    data = client.post("/api/edu/exercises/13/debug", json={
+        "code": "import sys\nprint(sys.stdin.read().strip())\n",
+        "input": "hello",
+    }).json()
+    assert data["ok"] is True
+    assert data["stdout"].strip() == "hello"
