@@ -3,18 +3,16 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>码上学 · 教师看板</title>
+  <title>码上学 · 学情看板</title>
   <link rel="stylesheet" href="/static/edu.css" />
 </head>
 <body>
   <div class="topbar">
     <span class="brand">码上学</span>
+    <a class="nav-link" href="/admin">← 教师后台</a>
     <a class="nav-link" href="/">首页</a>
     <a class="nav-link" href="/study">学习中心</a>
-    <a class="nav-link" href="/assistant">AI 助教</a>
-    <a class="nav-link" href="/class">课程</a>
-    <a class="nav-link active" href="/teacher">教师看板</a>
-    <a class="nav-link" href="/admin">管理后台</a>
+    <a class="nav-link active" href="/teacher">学情看板</a>
     <span class="spacer"></span>
     <span class="muted" id="who"></span>
   </div>
@@ -66,6 +64,8 @@
 
   <script src="/static/edu.js?v=20261128b"></script>
   <script>
+    const embedded = new URLSearchParams(location.search).get("embed") === "1";
+    if (embedded) document.querySelector(".topbar").style.display = "none";
     const { $, api, esc } = CME;
     let classId = 1;
 
@@ -83,7 +83,7 @@
       const classes = (await api("/api/edu/teacher/classes")).classes || [];
       if (!classes.length) {
         $("#class-name").textContent = "课程看板";
-        $("#class-meta").innerHTML = "还没有课程。老师可以在 <a href='/admin'>管理后台</a> 新建课程、出题、发试卷。";
+        $("#class-meta").innerHTML = "还没有课程。老师可以在 <a href='/admin'>教师后台</a> 新建课程、出题、发试卷。";
         $("#metrics").innerHTML = "";
         $("#top-wrong").textContent = "暂无错题";
         $("#errors").textContent = "暂无错因数据";

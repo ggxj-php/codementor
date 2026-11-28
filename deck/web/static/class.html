@@ -16,7 +16,7 @@
     <a class="nav-link" href="/study">学习中心</a>
     <a class="nav-link" href="/assistant">AI 助教</a>
     <a class="nav-link active" href="/class">课程</a>
-    <a class="nav-link" href="/teacher" id="nav-teacher" hidden>教师看板</a>
+    <a class="nav-link" href="/admin" id="nav-teacher" hidden>教师后台</a>
     <span class="spacer"></span>
     <span class="muted" id="who"></span>
   </div>
@@ -189,7 +189,7 @@
       assignmentExercises.forEach((ex) => { counts[ex.type] = (counts[ex.type] || 0) + 1; });
       $("#rand-info").textContent = assignmentExercises.length
         ? `题库共 ${assignmentExercises.length} 题：` + Object.entries(counts).map(([k, v]) => `${typeLabel(k)} ${v}`).join(" · ")
-        : "题库还没有题目，先去管理后台出题。";
+        : "题库还没有题目，先去教师后台出题。";
     }
 
     async function showExerciseDetail(exerciseId) {
@@ -247,7 +247,7 @@
       const rows = assignmentExercises.slice(start, start + Q_PAGE_SIZE);
       const box = $("#asg-exercises");
       if (!total) {
-        box.innerHTML = `<p class="muted">本课程还没有题目，先去管理后台的「课程内容」出题。</p>`;
+        box.innerHTML = `<p class="muted">本课程还没有题目，先去教师后台的「课程内容」出题。</p>`;
         return;
       }
       box.innerHTML = `<div style="border:1px solid var(--line);border-radius:9px;padding:8px">
