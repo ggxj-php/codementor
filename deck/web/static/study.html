@@ -26,6 +26,11 @@
       <div id="plan-list" class="exercise-list"></div>
     </div>
 
+    <div class="card" id="course-switch-card">
+      <h2>我的课程</h2>
+      <div id="course-tabs" class="row" style="gap:8px;flex-wrap:wrap"></div>
+    </div>
+
     <div class="row">
       <div class="col">
         <div class="card">
@@ -94,24 +99,35 @@
       }
     }
 
-    async function loadCourse() {
-      if (window.__guest) {
-        $("#outline").innerHTML = "登录并加入课程后才能看到课程和题目。<a href='/login'>去登录</a>";
-        return;
-      }
-      const data = await api("/api/edu/courses");
-      const courses = data.courses || [];
-      if (!courses.length) {
-        $("#outline").innerHTML = "你还没有加入课程，所以看不到内容。<p><a class='btn primary' href='/class'>去加入课程</a></p>";
-        return;
-      }
-      const course = courses[0];
+    let myCourses = [];
+    let currentCourseId = Number(new URLSearchParams(location.search).get("course") || 0);
+
+    function renderCourseTabs() {
+      $("#course-tabs").innerHTML = myCourses.map((c) => `
+        <button class="btn ${Number(c.id) === Number(currentCourseId) ? "primary" : ""}" data-course="${c.id}" style="padding:7px 12px">
+          ${esc(c.name)}
+        </button>`).join("");
+      $("#course-tabs").querySelectorAll("[data-course]").forEach((btn) => {
+        btn.onclick = () => {
+          currentCourseId = Number(btn.dataset.course);
+          const url = new URL(location.href);
+          url.searchParams.set("course", currentCourseId);
+          history.replaceState(null, "", url);
+          renderCourseTabs();
+          loadCourseDetail();
+        };
+      });
+    }
+
+    async function loadCourseDetail() {
+      const course = myCourses.find((c) => Number(c.id) === Number(currentCourseId)) || myCourses[0];
+      if (!course) return;
+      currentCourseId = course.id;
       $("#course-name").textContent = course.name;
       $("#course-desc").textContent = course.description || "";
       $("#course-progress").style.width = Math.round((course.progress || 0) * 100) + "%";
       $("#course-stats").textContent =
         `已完成 ${course.done_exercises}/${course.total_exercises} 题 · 掌握度 ${Math.round((course.mastery || 0) * 100)}%`;
-
       const outline = (await api(`/api/edu/courses/${course.id}/outline`)).course;
       const box = $("#outline");
       box.innerHTML = (outline.chapters || []).map((ch) => `
@@ -129,6 +145,27 @@
               </a>`).join("")}
           </div>
         </div>`).join("") || "<p class='muted'>本章暂无题目</p>";
+    }
+
+    async function loadCourse() {
+      if (window.__guest) {
+        $("#outline").innerHTML = "登录并加入课程后才能看到课程和题目。<a href='/login'>去登录</a>";
+        $("#course-switch-card").hidden = true;
+        return;
+      }
+      const data = await api("/api/edu/courses");
+      myCourses = data.courses || [];
+      if (!myCourses.length) {
+        $("#outline").innerHTML = "你还没有加入课程，所以看不到内容。<p><a class='btn primary' href='/class'>去加入课程</a></p>";
+        $("#course-switch-card").hidden = true;
+        return;
+      }
+      $("#course-switch-card").hidden = false;
+      if (!myCourses.some((c) => Number(c.id) === Number(currentCourseId))) {
+        currentCourseId = myCourses[0].id;
+      }
+      renderCourseTabs();
+      await loadCourseDetail();
     }
 
     (async () => {

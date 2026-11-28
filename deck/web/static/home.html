@@ -127,8 +127,10 @@
       const mastery = (profile.mastery || []);
       const avg = mastery.length ? mastery.reduce((s, m) => s + m.score, 0) / mastery.length : 0;
       const mine = classes.find((c) => c.my_role === "student");
+      const doneTotal = courses.reduce((n, c) => n + (c.done_exercises || 0), 0);
+      const allTotal = courses.reduce((n, c) => n + (c.total_exercises || 0), 0);
       $("#stats").innerHTML = `
-        <div class="stat"><span class="muted">完成题目</span><b>${course ? course.done_exercises : 0}/${course ? course.total_exercises : 0}</b></div>
+        <div class="stat"><span class="muted">完成题目</span><b>${doneTotal}/${allTotal}</b></div>
         <div class="stat"><span class="muted">平均掌握度</span><b>${Math.round(avg * 100)}%</b></div>
         <div class="stat"><span class="muted">提交次数</span><b>${(profile.stats || {}).attempts || 0}</b></div>
         <div class="stat"><span class="muted">学生人数</span><b>${mine ? mine.student_count : (classes.length ? classes[0].student_count : 0)}</b></div>`;
@@ -155,13 +157,20 @@
         }
         return;
       }
-      const cls = classes[0];
-      $("#class-chip").innerHTML = `<span class="chip">${esc(cls.name)} · ${esc(cls.teacher_name || "")}</span>`;
-      box.innerHTML = `
-        <p><b>${esc(cls.name)}</b> <span class="muted">${cls.my_role === "teacher" ? "我教的班" : "我在的班"}</span></p>
-        <p class="muted">教师：${esc(cls.teacher_name || "-")} · 学生 ${cls.student_count} 人</p>
-        ${cls.my_role === "teacher" ? `<p class="muted">课程码：<b>${esc(cls.invite_code)}</b></p>` : ""}
-        <p><a class="btn" href="/class">进入课程</a></p>`;
+      $("#class-chip").innerHTML = `<span class="chip">共 ${classes.length} 门课程</span>`;
+      box.innerHTML = `<div class="exercise-list">
+        ${classes.map((c) => `<div class="exercise">
+          <span class="idx">${c.my_role === "teacher" ? "师" : "生"}</span>
+          <span><b>${esc(c.name)}</b><br>
+            <span class="muted">${esc(c.teacher_name || "")} · ${c.student_count} 人${c.my_role === "teacher" ? ` · 课程码 ${esc(c.invite_code)}` : ""}</span>
+          </span>
+          <span class="status" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+            <a class="btn" style="padding:4px 8px;font-size:12px" href="/class?id=${c.id}">课程主页</a>
+            <a class="btn" style="padding:4px 8px;font-size:12px" href="/study?course=${c.course_id}">学习内容</a>
+          </span>
+        </div>`).join("")}
+      </div>
+      <p style="margin:8px 0 0"><a class="muted" href="/class">＋ 加入 / 管理课程</a></p>`;
     }
 
     function renderRecent(profile) {
@@ -204,6 +213,11 @@
     async function renderContinue() {
       if (!courses.length) {
         $("#next-exercise").innerHTML = "<p>还没有加入课程。</p><a class='btn primary' href='/class'>去加入课程</a>";
+        $("#continue-btn").href = "/class";
+        return;
+      }
+      if (courses.length > 1) {
+        $("#next-exercise").innerHTML = "<p>从上方「我的课程」选择一门课程继续。</p><a class='btn primary' href='/class'>我的课程</a>";
         $("#continue-btn").href = "/class";
         return;
       }
