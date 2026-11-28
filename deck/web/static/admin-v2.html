@@ -203,17 +203,29 @@
         <div style="margin:10px 0">
           <b>${esc(c.name)}</b> <span class="muted">课程 #${c.id}</span>
           ${c.invite_code ? `<span class="chip">课程码 ${esc(c.invite_code)}</span>` : `<button class="btn" data-open="${c.id}" style="padding:3px 8px;font-size:12px">开课</button>`}
-          ${(c.chapters || []).map((ch) => `
-            <div style="margin:6px 0 6px 16px">
-              <span>${esc(ch.title)}</span> <span class="muted">章节 #${ch.id}</span>
-              <div class="muted" style="margin-left:12px">${(ch.exercises || []).map((ex) => `#${ex.id} ${esc(ex.title)}（${esc(ex.type)}）`).join(" · ") || "暂无题目"}</div>
-            </div>`).join("")}
+          ${(c.chapters || []).map((ch) => {
+            const exs = ch.exercises || [];
+            const showAll = expandedChapters.has(Number(ch.id));
+            const shown = showAll ? exs : exs.slice(0, 6);
+            return `<div style="margin:6px 0 6px 16px">
+              <span>${esc(ch.title)}</span> <span class="muted">章节 #${ch.id} · ${exs.length} 题</span>
+              <div class="muted" style="margin-left:12px">${shown.map((ex) => `#${ex.id} ${esc(ex.title)}（${esc(ex.type)}）`).join(" · ") || "暂无题目"}</div>
+              ${exs.length > 6 ? `<button class="btn" data-expand="${ch.id}" style="padding:2px 8px;font-size:12px;margin-left:12px">${showAll ? "收起" : `显示全部 ${exs.length} 题`}</button>` : ""}
+            </div>`;
+          }).join("")}
         </div>`).join("") || `<p class="muted">还没有课程</p>`;
       $("#chapter-course").innerHTML = content.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
       const chapters = [];
       content.forEach((c) => (c.chapters || []).forEach((ch) => chapters.push({ id: ch.id, title: `${c.name} / ${ch.title}` })));
       $("#exercise-chapter").innerHTML = chapters.map((ch) => `<option value="${ch.id}">${esc(ch.title)}</option>`).join("");
       $("#ai-chapter").innerHTML = chapters.map((ch) => `<option value="${ch.id}">${esc(ch.title)}</option>`).join("");
+      tree.querySelectorAll("[data-expand]").forEach((btn) => {
+        btn.onclick = () => {
+          const id = Number(btn.dataset.expand);
+          if (expandedChapters.has(id)) expandedChapters.delete(id); else expandedChapters.add(id);
+          loadContent();
+        };
+      });
       tree.querySelectorAll("[data-open]").forEach((btn) => {
         btn.onclick = async () => {
           try {
@@ -381,6 +393,7 @@
     };
 
     let aiQuestion = null;
+    const expandedChapters = new Set();
     $("#ai-generate").onclick = async () => {
       const topic = $("#ai-topic").value.trim();
       if (!topic) return CME.toast("先填出题主题");

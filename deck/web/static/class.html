@@ -115,11 +115,16 @@
         html += `<div class="card"><h2>发布作业</h2>
           <input id="asg-title" placeholder="作业标题，如 第 1 次作业" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:9px;margin-bottom:8px" />
           <div class="row" style="margin-bottom:8px">
-            <div class="col"><select id="asg-kind" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:9px">
-              <option value="homework">作业</option><option value="exam">考试</option>
-            </select></div>
-            <div class="col"><input id="asg-due" type="datetime-local" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:9px" /></div>
-            <div class="col"><input id="asg-duration" type="number" min="0" placeholder="限时（分钟，0=不限）" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:9px" /></div>
+            <div class="col"><label class="muted" style="font-size:12px;display:block;margin-bottom:4px">类型</label>
+              <select id="asg-kind" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:9px">
+                <option value="homework">作业</option><option value="exam">考试</option>
+              </select></div>
+            <div class="col"><label class="muted" style="font-size:12px;display:block;margin-bottom:4px">截止时间（可选）</label>
+              <input id="asg-due" type="datetime-local" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:9px" />
+              <div class="muted" style="font-size:11px;margin-top:3px">不填 = 不设截止</div></div>
+            <div class="col"><label class="muted" style="font-size:12px;display:block;margin-bottom:4px">限时（分钟）</label>
+              <input id="asg-duration" type="number" min="0" placeholder="0 = 不限时" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:9px" />
+              <div class="muted" style="font-size:11px;margin-top:3px">0 或留空 = 不限时</div></div>
           </div>
           <div class="row" style="margin-bottom:8px;align-items:center">
             <label class="muted"><input type="checkbox" id="asg-ai" /> AI 判简答题</label>
@@ -171,6 +176,9 @@
     }
 
     let assignmentExercises = [];
+    let selectedExerciseIds = new Set();
+    let qPage = 1;
+    const Q_PAGE_SIZE = 10;
 
     function typeLabel(type) {
       return { choice: "单选", multi: "多选", fill: "填空", code: "编程", analysis: "简答" }[type] || type;
@@ -224,29 +232,57 @@
         }
         picked.push(...pool.slice(0, count));
       }
-      document.querySelectorAll("#asg-exercises input[type=checkbox]").forEach((el) => { el.checked = false; });
-      picked.forEach((ex) => {
-        const el = document.querySelector(`#asg-exercises input[value="${ex.id}"]`);
-        if (el) el.checked = true;
-      });
+      selectedExerciseIds = new Set(picked.map((ex) => Number(ex.id)));
+      qPage = 1;
+      renderQuestionPage();
       toast(`已随机抽 ${picked.length} 题`);
+    }
+
+    function renderQuestionPage() {
+      const total = assignmentExercises.length;
+      const pages = Math.max(1, Math.ceil(total / Q_PAGE_SIZE));
+      qPage = Math.min(Math.max(1, qPage), pages);
+      const start = (qPage - 1) * Q_PAGE_SIZE;
+      const rows = assignmentExercises.slice(start, start + Q_PAGE_SIZE);
+      const box = $("#asg-exercises");
+      if (!total) {
+        box.innerHTML = `<p class="muted">本课程还没有题目，先去管理后台的「课程内容」出题。</p>`;
+        return;
+      }
+      box.innerHTML = `<div style="border:1px solid var(--line);border-radius:9px;padding:8px">
+        ${rows.map((ex) => `<div style="display:flex;align-items:center;gap:8px;margin:5px 0">
+          <label style="flex:1"><input type="checkbox" value="${ex.id}" data-type="${ex.type}" ${selectedExerciseIds.has(Number(ex.id)) ? "checked" : ""} /> #${ex.id} ${esc(ex.title)} <span class="muted">(${typeLabel(ex.type)})</span></label>
+          <button class="btn" type="button" data-detail="${ex.id}" style="padding:3px 8px;font-size:12px">详情</button>
+        </div>`).join("")}
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:6px">
+        <button class="btn" type="button" id="q-prev" ${qPage <= 1 ? "disabled" : ""} style="padding:4px 9px;font-size:12px">上一页</button>
+        <span class="muted" style="font-size:12px">第 ${qPage}/${pages} 页 · 共 ${total} 题 · 已选 ${selectedExerciseIds.size} 题</span>
+        <button class="btn" type="button" id="q-next" ${qPage >= pages ? "disabled" : ""} style="padding:4px 9px;font-size:12px">下一页</button>
+      </div>`;
+      box.querySelectorAll("input[type=checkbox]").forEach((el) => {
+        el.onchange = () => {
+          const id = Number(el.value);
+          if (el.checked) selectedExerciseIds.add(id); else selectedExerciseIds.delete(id);
+          renderQuestionPage();
+        };
+      });
+      box.querySelectorAll("[data-detail]").forEach((btn) => {
+        btn.onclick = (e) => { e.preventDefault(); showExerciseDetail(Number(btn.dataset.detail)); };
+      });
+      $("#q-prev").onclick = () => { if (qPage > 1) { qPage -= 1; renderQuestionPage(); } };
+      $("#q-next").onclick = () => { if (qPage < pages) { qPage += 1; renderQuestionPage(); } };
     }
 
     async function renderAssignmentForm(cls) {
       const outline = (await api(`/api/edu/courses/${cls.course_id}/outline`)).course;
       assignmentExercises = [];
       for (const ch of outline.chapters || []) for (const ex of ch.exercises || []) assignmentExercises.push(ex);
-      $("#asg-exercises").innerHTML = `<div style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:9px;padding:8px">
-        ${assignmentExercises.map((ex) => `<div style="display:flex;align-items:center;gap:8px;margin:4px 0">
-          <label style="flex:1"><input type="checkbox" value="${ex.id}" data-type="${ex.type}" /> #${ex.id} ${esc(ex.title)}</label>
-          <button class="btn" type="button" data-detail="${ex.id}" style="padding:3px 8px;font-size:12px">详情</button>
-        </div>`).join("")}
-      </div>`;
+      selectedExerciseIds = new Set();
+      qPage = 1;
       updateRandomInfo();
+      renderQuestionPage();
       $("#rand-pick").onclick = randomPickExercises;
-      $("#asg-exercises").querySelectorAll("[data-detail]").forEach((btn) => {
-        btn.onclick = (e) => { e.preventDefault(); showExerciseDetail(Number(btn.dataset.detail)); };
-      });
     }
 
     function renumberBlockOptions(block) {
@@ -316,7 +352,7 @@
     }
 
     async function createAssignment() {
-      const ids = Array.from(document.querySelectorAll("#asg-exercises input:checked")).map((el) => Number(el.value));
+      const ids = Array.from(selectedExerciseIds);
       const questions = collectQuestions();
       try {
         const dueRaw = $("#asg-due").value;
