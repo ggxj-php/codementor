@@ -542,7 +542,8 @@
 
     function renderBatchProgress(done, total) {
       const active = Array.from(activeTypes).map((t) => AI_TYPES[t] || t).join("、");
-      $("#ai-preview").innerHTML = `批量生成中… ${done}/${total}${active ? ` · 正在生成：${esc(active)}` : ""}（编程题较慢）<br>
+      const codeMode = activeTypes.has("code") ? " · 编程题串行生成中，较慢" : "";
+      $("#ai-preview").innerHTML = `批量生成中… ${done}/${total}${active ? ` · 正在生成：${esc(active)}` : ""}${codeMode}<br>
         <button class="btn" id="ai-cancel" style="padding:4px 10px;font-size:12px;margin-top:6px">停止继续生成</button>`;
       $("#ai-cancel").onclick = () => {
         batchCancelled = true;
@@ -567,41 +568,50 @@
         for (let i = 0; i < count; i++) jobs.push(type);
       }
       renderBatchProgress(0, total);
+      const runOne = async (type) => {
+        activeTypes.add(type);
+        renderBatchProgress(done, total);
+        let lastErr = "";
+        for (let attempt = 0; attempt < 3; attempt++) {
+          if (batchCancelled) break;
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 150000);
+          try {
+            const data = await api("/api/edu/admin/generate_question", { method: "POST", signal: controller.signal, body: {
+              topic, type, chapter_id: chapterId,
+              difficulty: Number($("#ai-difficulty").value), mode: $("#ai-mode").value,
+            }});
+            const q = data.question;
+            q.type = type;
+            aiBatch.push(q);
+            lastErr = "";
+            break;
+          } catch (err) {
+            lastErr = err.name === "AbortError" ? "生成超时（150 秒）" : err.message;
+            await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+          } finally {
+            clearTimeout(timer);
+            activeTypes.delete(type);
+          }
+        }
+        if (lastErr) failures.push({ type, error: lastErr });
+        done += 1;
+        renderBatchProgress(done, total);
+      };
+      const codeJobs = jobs.filter((t) => t === "code");
+      const parallelJobs = jobs.filter((t) => t !== "code");
       let cursor = 0;
       const worker = async () => {
-        while (!batchCancelled && cursor < jobs.length) {
-          const type = jobs[cursor++];
-          activeTypes.add(type);
-          renderBatchProgress(done, total);
-          let lastErr = "";
-          for (let attempt = 0; attempt < 3; attempt++) {
-            if (batchCancelled) break;
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 150000);
-            try {
-              const data = await api("/api/edu/admin/generate_question", { method: "POST", signal: controller.signal, body: {
-                topic, type, chapter_id: chapterId,
-                difficulty: Number($("#ai-difficulty").value), mode: $("#ai-mode").value,
-              }});
-              const q = data.question;
-              q.type = type;
-              aiBatch.push(q);
-              lastErr = "";
-              break;
-            } catch (err) {
-              lastErr = err.name === "AbortError" ? "生成超时（150 秒）" : err.message;
-              await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
-            } finally {
-              clearTimeout(timer);
-              activeTypes.delete(type);
-            }
-          }
-          if (lastErr) failures.push({ type, error: lastErr });
-          done += 1;
-          renderBatchProgress(done, total);
+        while (!batchCancelled && cursor < parallelJobs.length) {
+          await runOne(parallelJobs[cursor++]);
         }
       };
       await Promise.all([worker(), worker()]);
+      // 编程题串行：输出长、推理重，并发更容易 502/截断
+      for (const type of codeJobs) {
+        if (batchCancelled) break;
+        await runOne(type);
+      }
       activeTypes.clear();
       if (aiBatch.length) renderAiBatch(failures, batchCancelled);
       else {
