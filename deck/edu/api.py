@@ -4,7 +4,7 @@ import time
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from . import agents, config, judge, mastery
+from . import agents, cloud, config, judge, mastery
 from .store import EduStore, get_store
 
 router = APIRouter(prefix="/api/edu")
@@ -436,8 +436,9 @@ def health(request: Request):
             "model": {"configured": bool(settings.chat_key()),
                       "base_url_set": bool(settings.chat_base_url()),
                       "model": settings.chat_model()},
-            "obs": {"configured": bool(config.EDU_OBS_BUCKET)},
-            "functiongraph": {"configured": bool(config.EDU_JUDGE_FUNCTION_URN),
-                              "backend": config.EDU_JUDGE_BACKEND},
+            "obs": cloud.obs_health(),
+            "functiongraph": {**cloud.functiongraph_health(),
+                              "backend": config.EDU_JUDGE_BACKEND,
+                              "configured": bool(config.EDU_JUDGE_FUNCTION_URN)},
         },
     }

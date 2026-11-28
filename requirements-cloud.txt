@@ -1,0 +1,6 @@
+# 华为云 SDK（比赛环境用；本地开发不装也能跑，FunctionGraph 会回退本地判题）
+huaweicloudsdkcore>=3.1
+huaweicloudsdkfunctiongraph>=3.1
+huaweicloudsdkiam>=3.1
+huaweicloudsdklts>=3.1
+esdk-obs-python>=3.20
