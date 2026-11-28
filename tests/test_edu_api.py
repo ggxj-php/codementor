@@ -270,3 +270,12 @@ def test_assignment_progress_after_exam_submit(client):
     target = next(a for a in listing if a["id"] == item["id"])
     assert target["submitted"] is True
     assert target["percent"] == 1.0
+
+
+def test_teacher_can_view_expired_exam(client):
+    item = client.post("/api/edu/classes/1/assignments", headers={"x-test-role": "teacher"},
+                       json={"title": "已截止考试", "exercise_ids": [1],
+                             "kind": "exam", "due_at": 1}).json()["assignment"]
+    assert client.get(f"/api/edu/exams/{item['id']}",
+                      headers={"x-test-role": "teacher"}).status_code == 200
+    assert client.get(f"/api/edu/exams/{item['id']}").status_code == 400

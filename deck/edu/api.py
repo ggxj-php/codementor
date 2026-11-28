@@ -784,7 +784,7 @@ def exam_paper(assignment_id: int, request: Request):
         submission = _finalize_expired(assignment, submission)
     now = time.time()
     if assignment.get("due_at") and now > float(assignment["due_at"]):
-        if not submission:
+        if not submission and role != "teacher":
             raise HTTPException(status_code=400, detail="已过截止时间")
     return {
         "ok": True,
