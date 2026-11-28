@@ -1,11 +1,12 @@
 """教育域 HTTP 接口：课程、题面、判题、提示、学情、教师看板。"""
+import json
 import re
 import time
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from . import agents, attachments, cloud, config, judge, mastery
+from . import agents, ai_detect, ai_jobs, attachments, cloud, config, judge, mastery
 from .store import EduStore, get_store
 
 router = APIRouter(prefix="/api/edu")
@@ -252,7 +253,7 @@ def submit_attempt(payload: AttemptRequest, request: Request):
         failed = len(judged.failed_cases)
         if verdict != "pass":
             diagnosis = agents.diagnose(exercise, result, {"answer": payload.code})
-    elif exercise["type"] in ("choice", "fill"):
+    elif exercise["type"] in ("choice", "multi", "fill"):
         verdict, score = _grade_non_code(exercise, payload.answer)
         verdict = "pass" if score == 1 else "fail"
         failed = 0 if verdict == "pass" else 1
@@ -269,6 +270,7 @@ def submit_attempt(payload: AttemptRequest, request: Request):
     else:
         raise HTTPException(status_code=400, detail="未知题型")
 
+    suspicion = ai_detect.score_code(payload.code or "", elapsed_seconds=payload.duration_ms / 1000)         if exercise["type"] == "code" else {}
     attempt_id = store().create_attempt(
         user_id=user["id"],
         exercise_id=payload.exercise_id,
@@ -280,7 +282,12 @@ def submit_attempt(payload: AttemptRequest, request: Request):
         judge_ms=result.get("elapsed_ms", 0) or 0,
         hint_level=max(0, min(3, payload.hint_level)),
         duration_ms=max(0, payload.duration_ms),
+        ai_suspicion=float(suspicion.get("score") or 0),
+        ai_suspicion_detail=json.dumps(suspicion, ensure_ascii=False) if suspicion else "",
     )
+    if exercise["type"] == "code":
+        ai_jobs.enqueue_attempt(attempt_id, payload.code or "", exercise,
+                                elapsed_seconds=payload.duration_ms / 1000)
     changes = mastery.apply_attempt(store(), user["id"], exercise, verdict,
                                     hint_level=payload.hint_level)
     store().record_event(user["id"], "submit", {
@@ -616,7 +623,8 @@ def _exam_paper(assignment: dict) -> list:
     return paper
 
 
-def _grade_exam(assignment: dict, answers: list) -> tuple[list, float, str]:
+def _grade_exam(assignment: dict, answers: list,
+                elapsed_seconds: float | None = None) -> tuple[list, float, str]:
     paper = _exam_paper(assignment)
     results, pending, total_score = [], False, 0.0
     for index, question in enumerate(paper):
@@ -653,6 +661,13 @@ def _grade_exam(assignment: dict, answers: list) -> tuple[list, float, str]:
                 judged = judge.judge_code(int(question["id"]), got or "", tests) if tests else None
                 item["ok"] = bool(judged and judged.verdict == "pass")
                 item["score"] = 1.0 if item["ok"] else 0.0
+                detected = ai_detect.score_code(got or "", elapsed_seconds=elapsed_seconds)
+                item["ai_suspicion"] = detected["score"]
+                item["ai_level"] = detected["level"]
+                item["ai_method"] = "rules"
+                item["ai_rule_score"] = detected["score"]
+                item["ai_reasons"] = detected["reasons"][:4]
+                item["ai_pending"] = True
             elif question["type"] == "analysis":
                 if assignment.get("ai_grade"):
                     graded = agents.grade_short_answer(
@@ -690,14 +705,28 @@ def _exam_expired(assignment: dict, submission: dict, now: float) -> bool:
     return bool(duration and started and now > float(started) + duration * 60)
 
 
+def _enqueue_exam_suspicion(assignment: dict, user_id: int, answers: list,
+                            elapsed_seconds: float | None) -> None:
+    for index, exercise_id in enumerate(assignment.get("exercise_ids") or []):
+        exercise = store().get_exercise(int(exercise_id))
+        if exercise and exercise.get("type") == "code":
+            code = answers[index] if index < len(answers) else ""
+            ai_jobs.enqueue_exam(int(assignment["id"]), user_id, index, code or "",
+                                 exercise, elapsed_seconds=elapsed_seconds)
+
+
 def _finalize_expired(assignment: dict, submission: dict) -> dict:
     now = time.time()
     if not _exam_expired(assignment, submission, now):
         return submission
     answers = submission.get("answers") or []
-    results, score, status = _grade_exam(assignment, answers)
+    elapsed = None
+    if submission.get("started_at"):
+        elapsed = max(0.0, time.time() - float(submission["started_at"]))
+    results, score, status = _grade_exam(assignment, answers, elapsed_seconds=elapsed)
     store().submit_exam(int(assignment["id"]), int(submission["user_id"]), answers, score,
                         details=results, status=status)
+    _enqueue_exam_suspicion(assignment, int(submission["user_id"]), answers, elapsed)
     return store().get_exam_submission(int(assignment["id"]), int(submission["user_id"]))
 
 
@@ -765,9 +794,11 @@ def exam_submit(assignment_id: int, payload: ExamSubmitRequest, request: Request
     if assignment.get("due_at") and now > float(assignment["due_at"]):
         raise HTTPException(status_code=400, detail="已过截止时间")
     answers = list(payload.answers or [])
-    results, score, status = _grade_exam(assignment, answers)
+    elapsed = max(0.0, now - float(submission["started_at"])) if submission.get("started_at") else None
+    results, score, status = _grade_exam(assignment, answers, elapsed_seconds=elapsed)
     store().submit_exam(assignment_id, user["id"], answers, score,
                         details=results, status=status)
+    _enqueue_exam_suspicion(assignment, user["id"], answers, elapsed)
     store().record_event(user["id"], "exam_submit", {"assignment_id": assignment_id, "score": score})
     return {"ok": True, "score": score,
             "correct": sum(1 for r in results if r["ok"]),
@@ -949,6 +980,17 @@ def teacher_heatmap(class_id: int, request: Request):
     return {"ok": True, "heatmap": data}
 
 
+@router.get("/teacher/classes/{class_id}/ai-suspicion")
+def teacher_ai_suspicion(class_id: int, request: Request):
+    _teacher(request)
+    rows = store().high_suspicion_attempts(class_id, threshold=55)
+    return {"ok": True, "items": [
+        {"attempt_id": r["id"], "user_id": r["user_id"], "name": _user_name(r["user_id"]),
+         "exercise_id": r["exercise_id"], "title": r.get("title") or f"#{r['exercise_id']}",
+         "score": round(float(r.get("ai_suspicion") or 0), 1),
+         "verdict": r.get("verdict"), "created_at": r.get("created_at"),
+         "detail": json.loads(r.get("ai_suspicion_detail") or "{}")}
+        for r in rows]}
 @router.get("/teacher/classes/{class_id}/students")
 def teacher_students(class_id: int, request: Request):
     _teacher(request)

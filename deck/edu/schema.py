@@ -75,6 +75,8 @@ CREATE TABLE IF NOT EXISTS attempts (
     judge_ms     INTEGER DEFAULT 0,
     hint_level   INTEGER DEFAULT 0,
     duration_ms  INTEGER DEFAULT 0,
+    ai_suspicion REAL DEFAULT 0,
+    ai_suspicion_detail TEXT,
     created_at   REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_attempts_user ON attempts(user_id, created_at);

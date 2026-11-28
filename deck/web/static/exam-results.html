@@ -58,6 +58,10 @@
             <p><b>学生答案：</b></p>
             ${answerHtml(q, (stu.answers || [])[index])}
             ${detail.score !== undefined && !pending ? `<p class="${detail.ok ? "tag-pass" : "tag-fail"}">得分 ${Math.round((detail.score || 0) * 100)}% ${esc(detail.feedback || "")}</p>` : ""}
+            ${detail.ai_pending ? `<p class="muted">AI 可疑率分析中…（规则预筛 ${Math.round(detail.ai_suspicion || 0)}%，稍后刷新）</p>` : ""}
+            ${!detail.ai_pending && (detail.ai_suspicion || 0) >= 55 ? `<p><span class="chip" style="background:#ffe8e8;color:#b91c1c">AI 可疑 ${Math.round(detail.ai_suspicion)}%</span>
+              <span class="muted">${detail.ai_method === "rules+ai" ? "AI+规则" : "规则"}${detail.ai_confidence ? ` · 置信 ${Math.round(detail.ai_confidence * 100)}%` : ""} · ${esc((detail.ai_reasons || []).slice(0, 3).join("；"))}</span></p>` : ""}
+            ${!detail.ai_pending && (detail.ai_suspicion || 0) >= 55 ? "" : ""}
             ${gradeInput}
           </div>`;
         }).join("");

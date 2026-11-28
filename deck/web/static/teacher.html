@@ -52,6 +52,12 @@
     </div>
 
     <div class="card">
+      <h2>AI 可疑代码（需复核）</h2>
+      <p class="muted">按代码风格/结构/用时给的启发式分数，不是判定；建议结合答辩和编辑过程。</p>
+      <div id="ai-suspicion" class="muted">加载中…</div>
+    </div>
+
+    <div class="card">
       <h2>学生进度</h2>
       <div style="overflow-x:auto"><table id="students"><tbody></tbody></table></div>
     </div>
@@ -82,6 +88,7 @@
         $("#errors").textContent = "暂无错因数据";
         $("#heat tbody").innerHTML = "<tr><td class='muted'>还没有课程数据</td></tr>";
         $("#students tbody").innerHTML = "<tr><td class='muted'>还没有学生数据</td></tr>";
+        $("#ai-suspicion").textContent = "暂无数据";
         loadCloudStatus();
         return;
       }
@@ -122,9 +129,25 @@
       $("#heat tbody").innerHTML = html;
 
       loadCloudStatus();
+      loadAiSuspicion();
       $("#students tbody").innerHTML = "<tr><th>学生</th><th>提交</th><th>通过</th><th>完成题目</th><th>掌握度</th></tr>" +
         (students || []).map((s) => `<tr><td>${esc(s.name)}</td><td>${s.submissions}</td><td>${s.passed}</td>
           <td>${s.done}/${s.total}</td><td>${Math.round(s.mastery * 100)}%</td></tr>`).join("");
+    }
+
+    async function loadAiSuspicion() {
+      try {
+        const data = await api(`/api/edu/teacher/classes/${classId}/ai-suspicion`);
+        const items = data.items || [];
+        $("#ai-suspicion").innerHTML = items.length ? `<table>
+          <thead><tr><th>学生</th><th>题目</th><th>可疑率</th><th>主要信号</th></tr></thead><tbody>` +
+          items.map((item) => `<tr>
+            <td>${esc(item.name)}</td>
+            <td>${esc(item.title)}</td>
+            <td><span class="chip" style="background:#ffe8e8;color:#b91c1c">${Math.round(item.score)}%</span></td>
+            <td class="muted">${item.detail.ai_pending ? "AI 分析中… · " : (item.detail.method === "rules+ai" ? "AI+规则 · " : "规则 · ")}${esc((item.detail.reasons || []).slice(0, 2).join("；"))}</td>
+          </tr>`).join("") + "</tbody></table>" : "暂无可疑代码";
+      } catch (err) { $("#ai-suspicion").textContent = "加载失败：" + err.message; }
     }
 
     async function loadCloudStatus() {

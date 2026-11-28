@@ -100,6 +100,11 @@ class EduStore:
     def _migrate(conn) -> None:
         """给老库补列（SQLite 没有 IF NOT EXISTS ADD COLUMN）。"""
         class_cols = {row["name"] for row in conn.execute("PRAGMA table_info(classes)")}
+        attempt_cols = {row["name"] for row in conn.execute("PRAGMA table_info(attempts)")}
+        if "ai_suspicion" not in attempt_cols:
+            conn.execute("ALTER TABLE attempts ADD COLUMN ai_suspicion REAL DEFAULT 0")
+        if "ai_suspicion_detail" not in attempt_cols:
+            conn.execute("ALTER TABLE attempts ADD COLUMN ai_suspicion_detail TEXT")
         exercise_cols = {row["name"] for row in conn.execute("PRAGMA table_info(exercises)")}
         for name, ddl in (
             ("attachment_url", "TEXT"),
@@ -365,14 +370,15 @@ class EduStore:
 
     def create_attempt(self, user_id: int, exercise_id: int, answer: str, verdict: str,
                        score: float, failed_cases: int, error_class: str,
-                       judge_ms: int, hint_level: int, duration_ms: int) -> int:
+                       judge_ms: int, hint_level: int, duration_ms: int,
+                       ai_suspicion: float = 0, ai_suspicion_detail: str = "") -> int:
         with self.conn() as conn:
             cur = conn.execute(
                 "INSERT INTO attempts(user_id, exercise_id, answer, verdict, score, failed_cases,"
-                " error_class, judge_ms, hint_level, duration_ms, created_at) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                " error_class, judge_ms, hint_level, duration_ms, ai_suspicion,"
+                " ai_suspicion_detail, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (user_id, exercise_id, answer, verdict, score, failed_cases, error_class,
-                 judge_ms, hint_level, duration_ms, _now()),
+                 judge_ms, hint_level, duration_ms, ai_suspicion, ai_suspicion_detail, _now()),
             )
             return int(cur.lastrowid)
 
@@ -380,6 +386,22 @@ class EduStore:
         with self.conn() as conn:
             row = conn.execute("SELECT * FROM attempts WHERE id = ?", (attempt_id,)).fetchone()
             return dict(row) if row else {}
+
+    def high_suspicion_attempts(self, class_id: int, threshold: float = 60,
+                                limit: int = 30) -> list:
+        with self.conn() as conn:
+            cls = conn.execute("SELECT * FROM classes WHERE id = ?", (class_id,)).fetchone()
+            if not cls:
+                return []
+            rows = conn.execute(
+                "SELECT a.*, x.title, x.type FROM attempts a "
+                "JOIN exercises x ON x.id = a.exercise_id "
+                "JOIN chapters c ON c.id = x.chapter_id "
+                "WHERE c.course_id = ? AND a.ai_suspicion >= ? "
+                "ORDER BY a.ai_suspicion DESC, a.id DESC LIMIT ?",
+                (cls["course_id"], threshold, limit),
+            ).fetchall()
+            return [dict(r) for r in rows]
 
     def list_attempts(self, user_id: int, limit: int = 20) -> list:
         with self.conn() as conn:
@@ -878,6 +900,38 @@ class EduStore:
                 "UPDATE exam_submissions SET answers = ? "
                 "WHERE assignment_id = ? AND user_id = ? AND status = 'doing'",
                 (_dumps(answers), assignment_id, user_id),
+            )
+
+    def update_attempt_ai(self, attempt_id: int, score: float, detail: str) -> None:
+        with self.conn() as conn:
+            conn.execute(
+                "UPDATE attempts SET ai_suspicion = ?, ai_suspicion_detail = ? WHERE id = ?",
+                (score, detail, attempt_id),
+            )
+
+    def update_exam_ai(self, assignment_id: int, user_id: int, index: int,
+                       suspicion: dict) -> None:
+        with self.conn() as conn:
+            row = conn.execute(
+                "SELECT details FROM exam_submissions WHERE assignment_id = ? AND user_id = ?",
+                (assignment_id, user_id),
+            ).fetchone()
+            if not row:
+                return
+            details = _loads(row["details"], [])
+            if not (0 <= index < len(details)):
+                return
+            item = details[index]
+            item["ai_suspicion"] = suspicion.get("score", 0)
+            item["ai_level"] = suspicion.get("level")
+            item["ai_method"] = suspicion.get("method")
+            item["ai_confidence"] = suspicion.get("confidence")
+            item["ai_rule_score"] = suspicion.get("rule_score")
+            item["ai_reasons"] = (suspicion.get("reasons") or [])[:5]
+            item["ai_pending"] = False
+            conn.execute(
+                "UPDATE exam_submissions SET details = ? WHERE assignment_id = ? AND user_id = ?",
+                (_dumps(details), assignment_id, user_id),
             )
 
     def update_exam_grading(self, assignment_id: int, user_id: int, details: list,

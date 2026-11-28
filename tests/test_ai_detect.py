@@ -1,0 +1,63 @@
+from deck.edu.ai_detect import score_code
+
+HUMAN = """n=int(input())
+a=list(map(int,input().split()))
+s=0
+for i in range(n):
+ s=s+a[i]
+print(s)"""
+
+AI = '''import sys
+
+
+def solve() -> None:
+    """Read integers and print their sum."""
+    data = sys.stdin.read().split()
+    if not data:
+        return
+    n = int(data[0])
+    numbers = [int(x) for x in data[1:1 + n]]
+    total = sum(numbers)
+    print(total)
+
+
+if __name__ == "__main__":
+    solve()
+'''
+
+
+def test_ai_code_scores_higher_than_human_code():
+    human = score_code(HUMAN)
+    ai = score_code(AI)
+    assert human["score"] < ai["score"]
+    assert ai["level"] in ("medium", "high")
+    assert ai["reasons"]
+
+
+def test_tiny_snippet_is_not_flagged():
+    result = score_code("print(1)")
+    assert result["level"] == "low"
+    assert result["score"] == 0
+
+
+def test_llm_assisted_score_combines_rules_and_ai():
+    from deck.edu.ai_detect import score_code_llm
+
+    result = score_code_llm(
+        AI, llm=lambda *a, **k: '{"score": 90, "confidence": 0.8, '
+                               '"reasons": ["命名规范", "结构完整"]}')
+    assert result["method"] == "rules+ai"
+    assert result["ai_used"] is True
+    assert result["ai_score"] == 90
+    assert result["score"] >= 70
+
+
+def test_llm_failure_falls_back_to_rules():
+    from deck.edu.ai_detect import score_code_llm
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("no model")
+
+    result = score_code_llm(AI, llm=broken)
+    assert result["method"] == "rules"
+    assert result["ai_used"] is False
