@@ -711,6 +711,8 @@ def _exam_paper(assignment: dict) -> list:
             "title": "", "stem": question.get("stem") or "",
             "options": question.get("options") or [], "starter_code": "",
         })
+    order = {"choice": 0, "multi": 1, "fill": 2, "analysis": 3, "code": 4}
+    paper.sort(key=lambda q: order.get(q.get("type"), 9))
     return paper
 
 

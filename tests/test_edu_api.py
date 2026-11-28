@@ -346,3 +346,13 @@ def test_forced_submission_is_visible_to_teacher(client):
                       headers={"x-test-role": "teacher"}).json()["submissions"]
     assert subs[0]["forced"] is True
     assert subs[0]["forced_reason"] == "switch_limit"
+
+
+def test_paper_question_order_by_type(client):
+    item = client.post("/api/edu/classes/1/assignments", headers={"x-test-role": "teacher"},
+                       json={"title": "排序考试", "kind": "exam",
+                             "exercise_ids": [13, 1],
+                             "questions": [{"type": "fill", "stem": "填空", "answer": "x"}]}).json()["assignment"]
+    paper = client.get(f"/api/edu/exams/{item['id']}").json()
+    types = [q["type"] for q in paper["questions"]]
+    assert types == ["choice", "fill", "code"]
