@@ -839,7 +839,7 @@ def exam_paper(assignment_id: int, request: Request):
             "switch_limit": int(assignment.get("switch_limit") or 0),
         },
         "questions": _exam_paper(assignment),
-        "submission": submission,
+        "submission": submission or None,
         "server_time": now,
         "my_role": role,
     }

@@ -310,3 +310,10 @@ def test_code_question_hidden_tests_not_duplicate_samples(client):
                            {"input": "2", "expected": "2"},
                            {"input": "3", "expected": "3"}]})
     assert good.status_code == 200
+
+
+def test_fresh_exam_has_no_submission(client):
+    item = client.post("/api/edu/classes/1/assignments", headers={"x-test-role": "teacher"},
+                       json={"title": "未开始考试", "exercise_ids": [1], "kind": "exam"}).json()["assignment"]
+    paper = client.get(f"/api/edu/exams/{item['id']}").json()
+    assert paper["submission"] is None

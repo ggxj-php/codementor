@@ -57,7 +57,7 @@
     }
 
     function isDone() {
-      return Boolean(submission && submission.status !== "doing");
+      return Boolean(submission && submission.status && submission.status !== "doing");
     }
 
     function answeredCount() {
@@ -344,7 +344,7 @@
         let data = await api(`/api/edu/exams/${examId}`);
         assignment = data.assignment;
         paper = data.questions || [];
-        submission = data.submission || null;
+        submission = data.submission && data.submission.status ? data.submission : null;
         role = data.my_role;
         if (role !== "teacher" && !submission) {
           renderIntro();
