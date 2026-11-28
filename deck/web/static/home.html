@@ -193,7 +193,11 @@
     }
 
     async function renderContinue() {
-      if (!courses.length) { $("#next-exercise").textContent = "还没有课程。"; return; }
+      if (!courses.length) {
+        $("#next-exercise").innerHTML = "<p>还没有加入班级。</p><a class='btn primary' href='/class'>去加入班级</a>";
+        $("#continue-btn").href = "/class";
+        return;
+      }
       const outline = (await api(`/api/edu/courses/${courses[0].id}/outline`)).course;
       const all = [];
       for (const ch of outline.chapters || []) for (const ex of ch.exercises || []) all.push(ex);
@@ -250,9 +254,9 @@
       $("#wrongbook").innerHTML = "登录后查看错题本与 AI 解析";
       $("#leaderboard").innerHTML = "登录后查看班级排行";
       $("#recent").innerHTML = "登录后查看提交记录";
-      const courseData = await api("/api/edu/courses", { noRedirect: true }).catch(() => ({ courses: [] }));
-      courses = courseData.courses || [];
-      await renderContinue();
+      courses = [];
+      $("#next-exercise").innerHTML = "<p>登录并加入班级后，这里会出现第一道题。</p><a class='btn primary' href='/login'>登录 / 注册</a>";
+      $("#continue-btn").href = "/login";
     }
 
     (async () => {

@@ -31,6 +31,8 @@ EXERCISES = [
 def store(tmp_path):
     s = EduStore(str(tmp_path / "edu.db")).init()
     s.upsert_content(COURSE, CHAPTER, EXERCISES)
+    s.ensure_class(1, "测试班", 1, teacher_user_id=9)
+    s.enroll(1, 1, "student", "张三")
     return s
 
 

@@ -128,14 +128,16 @@ class ExerciseCreateRequest(BaseModel):
 
 @router.get("/courses")
 def list_courses(request: Request):
-    user = _user_optional(request)
-    return {"ok": True, "courses": store().list_courses(user["id"] if user else 0)}
+    user = _user(request)
+    return {"ok": True, "courses": store().list_courses(user["id"])}
 
 
 @router.get("/courses/{course_id}/outline")
 def course_outline(course_id: int, request: Request):
-    user = _user_optional(request)
-    outline = store().outline(course_id, user["id"] if user else 0)
+    user = _user(request)
+    if not store().can_access_course(user["id"], course_id):
+        raise HTTPException(status_code=403, detail="你还没有加入这门课的班级，先去班级页加入")
+    outline = store().outline(course_id, user["id"])
     if not outline:
         raise HTTPException(status_code=404, detail="课程不存在")
     return {"ok": True, "course": outline}
@@ -143,7 +145,9 @@ def course_outline(course_id: int, request: Request):
 
 @router.get("/exercises/{exercise_id}")
 def get_exercise(exercise_id: int, request: Request):
-    _user_optional(request)
+    user = _user(request)
+    if not store().can_access_exercise(user["id"], exercise_id):
+        raise HTTPException(status_code=403, detail="你还没有加入这门课的班级，先去班级页加入")
     exercise = store().get_exercise(exercise_id)
     if not exercise:
         raise HTTPException(status_code=404, detail="题目不存在")
@@ -154,6 +158,8 @@ def get_exercise(exercise_id: int, request: Request):
 @router.post("/run")
 def run_code(payload: RunRequest, request: Request):
     user = _user(request)
+    if not store().can_access_exercise(user["id"], payload.exercise_id):
+        raise HTTPException(status_code=403, detail="先加入这门课的班级")
     exercise = store().get_exercise(payload.exercise_id)
     if not exercise:
         raise HTTPException(status_code=404, detail="题目不存在")
@@ -183,6 +189,8 @@ def _grade_non_code(exercise: dict, submitted: str) -> tuple[str, float]:
 @router.post("/attempts")
 def submit_attempt(payload: AttemptRequest, request: Request):
     user = _user(request)
+    if not store().can_access_exercise(user["id"], payload.exercise_id):
+        raise HTTPException(status_code=403, detail="先加入这门课的班级")
     exercise = store().get_exercise(payload.exercise_id, include_answer=True)
     if not exercise:
         raise HTTPException(status_code=404, detail="题目不存在")
@@ -265,6 +273,8 @@ def get_attempt(attempt_id: int, request: Request):
 @router.post("/hint")
 def get_hint(payload: HintRequest, request: Request):
     user = _user(request)
+    if not store().can_access_exercise(user["id"], payload.exercise_id):
+        raise HTTPException(status_code=403, detail="先加入这门课的班级")
     exercise = store().get_exercise(payload.exercise_id)
     if not exercise:
         raise HTTPException(status_code=404, detail="题目不存在")
@@ -294,7 +304,8 @@ def my_plan(request: Request):
     courses = store().list_courses(user["id"])
     if not courses:
         return {"ok": True, "plan": {"focus_kp": "", "next_exercises": [],
-                                     "review_plan": "还没有课程数据", "rationale": ""}}
+                                     "review_plan": "先加入班级，加入后才会有课程和练习计划",
+                                     "rationale": ""}}
     outline = store().outline(courses[0]["id"], user["id"])
     exercises = []
     for chapter in outline.get("chapters", []):

@@ -117,8 +117,8 @@ PUBLIC_PREFIXES = (
     "/static/", "/admin", "/api/admin", "/download", "/api/app/latest",
     "/api/auth/login", "/api/auth/register", "/api/auth/captcha",
     "/api/ping", "/api/stickers", "/api/persona", "/api/skills", "/novnc", "/takeover", "/favicon.ico",
-    # 匿名可浏览：首页 / 课程 / 题面；提交、提问、班级等动作仍然要登录
-    "/study/practice/", "/api/edu/courses", "/api/edu/exercises",
+    # 匿名可打开页面（首页/学习中心/练习页），但课程数据、题面、提交都要登录且入班
+    "/study/practice/",
 )
 PUBLIC_EXACT = {"/login", "/", "/study", "/assistant"}
 

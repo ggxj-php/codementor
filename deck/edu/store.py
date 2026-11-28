@@ -154,9 +154,40 @@ class EduStore:
                 )
                 order += 1
 
-    def list_courses(self, user_id: int) -> list:
+    def course_ids_for_user(self, user_id: int) -> set:
+        """学生：已加入班级对应的课程；教师：自己教的班级对应的课程。"""
+        if not user_id:
+            return set()
         with self.conn() as conn:
-            courses = [dict(r) for r in conn.execute("SELECT * FROM courses ORDER BY id")]
+            rows = conn.execute(
+                "SELECT DISTINCT course_id FROM classes WHERE teacher_user_id = ? "
+                "UNION SELECT DISTINCT c.course_id FROM classes c "
+                "JOIN enrollments e ON e.class_id = c.id WHERE e.user_id = ?",
+                (user_id, user_id),
+            ).fetchall()
+            return {int(r["course_id"]) for r in rows if r["course_id"]}
+
+    def can_access_course(self, user_id: int, course_id: int) -> bool:
+        return int(course_id) in self.course_ids_for_user(user_id)
+
+    def can_access_exercise(self, user_id: int, exercise_id: int) -> bool:
+        with self.conn() as conn:
+            row = conn.execute(
+                "SELECT c.course_id FROM exercises x JOIN chapters c ON c.id = x.chapter_id "
+                "WHERE x.id = ?", (exercise_id,)
+            ).fetchone()
+        return bool(row and self.can_access_course(user_id, row["course_id"]))
+
+    def list_courses(self, user_id: int) -> list:
+        if not user_id:
+            return []
+        allowed = self.course_ids_for_user(user_id)
+        if not allowed:
+            return []
+        with self.conn() as conn:
+            marks = ",".join("?" for _ in allowed)
+            courses = [dict(r) for r in conn.execute(
+                f"SELECT * FROM courses WHERE id IN ({marks}) ORDER BY id", tuple(allowed))]
             for course in courses:
                 course["chapters"] = conn.execute(
                     "SELECT COUNT(*) AS n FROM chapters WHERE course_id = ?", (course["id"],)

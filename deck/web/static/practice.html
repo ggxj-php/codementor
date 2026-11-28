@@ -241,16 +241,22 @@
         const meData = await api("/api/auth/me", { noRedirect: true }).catch(() => null);
         if (!meData) {
           $("#auth-link").hidden = false;
-          const banner = document.createElement("div");
-          banner.className = "card";
-          banner.innerHTML = "你现在是游客，可以看题；提交、提示、Tutor 提问需要先 <a href='/login'>登录</a>。";
-          document.querySelector(".wrap").prepend(banner);
+          document.querySelector(".wrap").innerHTML = `<div class="card"><h1>先登录才能看题</h1>
+            <p class="muted">课程和题目只对已加入班级的同学开放。</p>
+            <p><a class="btn primary" href="/login">登录 / 注册</a>
+            <a class="btn" href="/">返回首页</a></p></div>`;
+          return;
         }
         const data = await api(`/api/edu/exercises/${exerciseId}`);
         exercise = data.exercise;
         renderExercise();
       } catch (err) {
-        document.body.innerHTML = `<div class="wrap"><div class="card">题目加载失败：${esc(err.message)}</div></div>`;
+        const hint = err.status === 403
+          ? "你还没有加入这门课的班级。请先去 <a href='/class'>班级页</a> 输入班级码加入。"
+          : esc(err.message);
+        document.body.innerHTML = `<div class="wrap"><div class="card">${hint}
+          <p><a class="btn primary" href="/class">去加入班级</a>
+          <a class="btn" href="/study">返回学习中心</a></p></div></div>`;
         return;
       }
       $("#run-btn").onclick = runSamples;

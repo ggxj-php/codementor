@@ -87,7 +87,7 @@ def main():
     for path in ("/login", "/", "/study", "/study/practice/1", "/assistant"):
         resp = guest.get(f"{BASE}{path}", timeout=20)
         check(f"游客可打开 {path}", resp.status_code == 200, f"HTTP {resp.status_code}")
-    check("游客可看课程列表", guest.get(f"{BASE}/api/edu/courses", timeout=20).status_code == 200)
+    check("游客不能看课程数据", guest.get(f"{BASE}/api/edu/courses", timeout=20).status_code == 401)
     resp = guest.get(f"{BASE}/class", timeout=20, allow_redirects=False)
     check("游客进班级要登录", resp.status_code in (302, 303), f"HTTP {resp.status_code}")
     check("游客不能提交", guest.post(f"{BASE}/api/edu/attempts",
