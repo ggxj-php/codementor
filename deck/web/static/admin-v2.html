@@ -156,6 +156,7 @@
     let content = [];
 
     function switchTab(name) {
+      if (name && location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
       $$(".admin-tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
       $$(".admin-panel").forEach((p) => p.classList.toggle("active", p.id === "panel-" + name));
       if (name === "content") loadContent();
@@ -168,6 +169,8 @@
       if (name === "services") loadServices();
     }
     $$(".admin-tabs button").forEach((b) => { b.onclick = () => switchTab(b.dataset.tab); });
+    const initialTab = (location.hash || "#overview").slice(1);
+    if ($$(".admin-tabs button").some((b) => b.dataset.tab === initialTab)) switchTab(initialTab);
 
     $("#logout").onclick = async (e) => {
       e.preventDefault();
