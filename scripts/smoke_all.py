@@ -102,6 +102,8 @@ def main():
     get(student, f"/api/edu/exercises/{exercise_id}", "题面")
     get(student, "/api/edu/exercises/13", "代码题面")
 
+    ex13 = get(student, "/api/edu/exercises/13", "代码题面").json()["exercise"]
+    check("题面带下一题", ex13.get("next_id") == 14, str(ex13.get("next_id")))
     run = post(student, "/api/edu/run",
                {"exercise_id": 13, "code": "import sys\nprint(' '.join(sys.stdin.read().split()))\n"},
                "运行样例").json()["result"]

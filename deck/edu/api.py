@@ -111,6 +111,7 @@ def get_exercise(exercise_id: int, request: Request):
     exercise = store().get_exercise(exercise_id)
     if not exercise:
         raise HTTPException(status_code=404, detail="题目不存在")
+    exercise.update(store().adjacent_exercises(exercise_id))
     return {"ok": True, "exercise": exercise}
 
 

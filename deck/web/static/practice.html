@@ -72,7 +72,8 @@
     setInterval(tick, 1000);
 
     function renderExercise() {
-      $("#ex-meta").textContent = `第 ${exercise.id} 题 · ${exercise.type} · 难度 ${exercise.difficulty || "-"} · 出处 ${exercise.source_ref || ""}`;
+      const typeName = { choice: "选择题", fill: "填空题", code: "编程题", analysis: "综合题" }[exercise.type] || exercise.type;
+      $("#ex-meta").textContent = `第 ${exercise.id} 题 · ${typeName} · 难度 ${exercise.difficulty || "-"} · 出处 ${exercise.source_ref || ""}`;
       $("#ex-title").textContent = exercise.title;
       $("#ex-kps").innerHTML = (exercise.kp_tags || []).map((k) => `<span class="chip">${esc(k)}</span>`).join("");
       $("#ex-stem").textContent = exercise.stem || "";
@@ -135,6 +136,12 @@
         const pass = data.verdict === "pass";
         const mastery = (data.mastery_delta || []).map((m) =>
           `${esc(m.kp)} ${Math.round(m.before * 100)}% → ${Math.round(m.after * 100)}%`).join("；");
+        const next = exercise.next_id;
+        const nextHtml = pass
+          ? (next
+              ? `<p style="margin-top:10px"><a class="btn primary" href="/study/practice/${next}">下一题 →</a></p>`
+              : `<p style="margin-top:10px"><a class="btn primary" href="/study">本章已完成，回到学习中心</a></p>`)
+          : "";
         showResult(`
           <div class="${pass ? "result-pass" : "result-fail"}" style="font-size:16px">
             ${pass ? "✓ 通过" : "✗ 未通过"} · 得分 ${Math.round((data.score || 0) * 100)}%
@@ -143,6 +150,7 @@
           ${data.evidence ? `<p class="muted">证据：${esc(data.evidence)}</p>` : ""}
           ${data.fix_hint ? `<p>建议：${esc(data.fix_hint)}</p>` : ""}
           ${mastery ? `<p class="muted">掌握度：${mastery}</p>` : ""}
+          ${nextHtml}
         `);
         if (pass) toast("通过！掌握度已更新");
       } catch (err) {

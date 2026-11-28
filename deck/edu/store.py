@@ -266,6 +266,27 @@ class EduStore:
         sql += " ORDER BY order_no, id"
         return [{"input": r["input"], "expected": r["expected"]} for r in conn.execute(sql, args)]
 
+    def adjacent_exercises(self, exercise_id: int) -> dict:
+        with self.conn() as conn:
+            row = conn.execute(
+                "SELECT c.course_id FROM exercises x JOIN chapters c ON c.id = x.chapter_id "
+                "WHERE x.id = ?", (exercise_id,)
+            ).fetchone()
+            if not row:
+                return {"prev_id": None, "next_id": None}
+            ids = [r["id"] for r in conn.execute(
+                "SELECT x.id FROM exercises x JOIN chapters c ON c.id = x.chapter_id "
+                "WHERE c.course_id = ? ORDER BY c.order_no, c.id, x.id", (row["course_id"],)
+            )]
+            try:
+                index = ids.index(exercise_id)
+            except ValueError:
+                return {"prev_id": None, "next_id": None}
+            return {
+                "prev_id": ids[index - 1] if index > 0 else None,
+                "next_id": ids[index + 1] if index + 1 < len(ids) else None,
+            }
+
     def chapter_of_exercise(self, exercise_id: int) -> dict:
         with self.conn() as conn:
             row = conn.execute(

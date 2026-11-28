@@ -115,3 +115,8 @@ def test_reset_demo_attempts(store):
     store.reset_demo_attempts(1)
     assert store.list_attempts(1) == []
     assert store.get_mastery(1) == []
+
+
+def test_adjacent_exercises(store):
+    assert store.adjacent_exercises(1) == {"prev_id": None, "next_id": 13}
+    assert store.adjacent_exercises(13) == {"prev_id": 1, "next_id": None}

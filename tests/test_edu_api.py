@@ -40,6 +40,7 @@ def test_courses_and_exercise(client):
     exercise = client.get("/api/edu/exercises/13").json()["exercise"]
     assert exercise["type"] == "code"
     assert "hidden_tests" not in exercise
+    assert exercise["next_id"] == 14
 
 
 def test_choice_attempt(client):
