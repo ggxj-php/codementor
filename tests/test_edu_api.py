@@ -334,3 +334,15 @@ def test_teacher_can_update_assignment_settings(client):
     denied = client.patch(f"/api/edu/classes/1/assignments/{item['id']}",
                           json={"title": "学生改"})
     assert denied.status_code == 403
+
+
+def test_forced_submission_is_visible_to_teacher(client):
+    item = client.post("/api/edu/classes/1/assignments", headers={"x-test-role": "teacher"},
+                       json={"title": "强制交卷", "exercise_ids": [1], "kind": "exam"}).json()["assignment"]
+    client.post(f"/api/edu/exams/{item['id']}/start", json={})
+    client.post(f"/api/edu/exams/{item['id']}/submit",
+                json={"answers": ["B"], "forced_reason": "switch_limit"})
+    subs = client.get(f"/api/edu/exams/{item['id']}/submissions",
+                      headers={"x-test-role": "teacher"}).json()["submissions"]
+    assert subs[0]["forced"] is True
+    assert subs[0]["forced_reason"] == "switch_limit"

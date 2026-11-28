@@ -131,6 +131,8 @@ CREATE TABLE IF NOT EXISTS exam_submissions (
     details       TEXT,
     score         REAL,
     status        TEXT DEFAULT 'doing',
+    forced        INTEGER DEFAULT 0,
+    forced_reason TEXT,
     UNIQUE(assignment_id, user_id)
 );
 

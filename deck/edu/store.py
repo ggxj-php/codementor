@@ -150,6 +150,10 @@ class EduStore:
         exam_cols = {row["name"] for row in conn.execute("PRAGMA table_info(exam_submissions)")}
         if "details" not in exam_cols:
             conn.execute("ALTER TABLE exam_submissions ADD COLUMN details TEXT")
+        if "forced" not in exam_cols:
+            conn.execute("ALTER TABLE exam_submissions ADD COLUMN forced INTEGER DEFAULT 0")
+        if "forced_reason" not in exam_cols:
+            conn.execute("ALTER TABLE exam_submissions ADD COLUMN forced_reason TEXT")
         for row in conn.execute("SELECT id FROM classes WHERE invite_code IS NULL OR invite_code = ''"):
             conn.execute("UPDATE classes SET invite_code = ? WHERE id = ?",
                          (_new_class_code(conn), row["id"]))
@@ -908,18 +912,21 @@ class EduStore:
             item = dict(row)
             item["answers"] = _loads(item.get("answers"), [])
             item["details"] = _loads(item.get("details"), [])
+            item["forced"] = bool(item.get("forced"))
             return item
 
     def submit_exam(self, assignment_id: int, user_id: int, answers: list, score: float,
-                    details: list | None = None, status: str = "submitted") -> None:
+                    details: list | None = None, status: str = "submitted",
+                    forced: bool = False, forced_reason: str = "") -> None:
         with self.conn() as conn:
             conn.execute(
-                "INSERT INTO exam_submissions(assignment_id, user_id, started_at, submitted_at, answers, details, score, status) "
-                "VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(assignment_id, user_id) DO UPDATE SET "
+                "INSERT INTO exam_submissions(assignment_id, user_id, started_at, submitted_at, answers, details, score, status, forced, forced_reason) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(assignment_id, user_id) DO UPDATE SET "
                 "submitted_at = excluded.submitted_at, answers = excluded.answers, "
-                "details = excluded.details, score = excluded.score, status = excluded.status",
+                "details = excluded.details, score = excluded.score, status = excluded.status, "
+                "forced = excluded.forced, forced_reason = excluded.forced_reason",
                 (assignment_id, user_id, _now(), _now(), _dumps(answers), _dumps(details or []),
-                 score, status),
+                 score, status, 1 if forced else 0, forced_reason or ""),
             )
 
     def save_exam_draft(self, assignment_id: int, user_id: int, answers: list) -> None:
@@ -987,6 +994,7 @@ class EduStore:
         for item in rows:
             item["answers"] = _loads(item.get("answers"), [])
             item["details"] = _loads(item.get("details"), [])
+            item["forced"] = bool(item.get("forced"))
         return rows
 
     def get_assignment(self, assignment_id: int) -> dict:

@@ -235,14 +235,14 @@
       }
     }
 
-    async function submitExam(auto) {
+    async function submitExam(auto, forcedReason = "") {
       if (submitting || submitted) return;
       if (!auto && !confirm("确认交卷？交卷后不能修改。")) return;
       submitting = true;
       try {
         await saveDraft();
         const data = await api(`/api/edu/exams/${examId}/submit`, {
-          method: "POST", body: { answers: answersArray() },
+          method: "POST", body: { answers: answersArray(), forced_reason: forcedReason },
         });
         submitted = true;
         CME.toast(data.forced ? "时间到，已自动交卷" : `交卷成功，得分 ${Math.round((data.score || 0) * 100)}%`);
@@ -279,7 +279,7 @@
             CME.toast(`检测到切屏 ${switchCount}/${limit} 次`);
             if (switchCount >= limit) {
               CME.toast("切屏次数达到上限，自动交卷");
-              await submitExam(true);
+              await submitExam(true, "switch_limit");
             }
           } else {
             CME.toast(`检测到切屏（${switchCount} 次），已记录`);
@@ -317,7 +317,7 @@
         }
         if (left <= 0) {
           clearInterval(timerId);
-          if (!submitted && !submitting) await submitExam(true);
+          if (!submitted && !submitting) await submitExam(true, "timeout");
         }
       };
       tick();
@@ -380,7 +380,7 @@
           const due = Number(assignment.due_at || 0);
           let deadline = startedAt && duration ? startedAt + duration * 60 : 0;
           if (due) deadline = deadline ? Math.min(deadline, due) : due;
-          if (deadline && Date.now() / 1000 > deadline) await submitExam(true);
+          if (deadline && Date.now() / 1000 > deadline) await submitExam(true, "deadline");
         }
       } catch (err) {
         $("#page").innerHTML = `<div class="wrap"><div class="card">加载失败：${esc(err.message)}

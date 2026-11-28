@@ -254,7 +254,7 @@ async def require_login(request, call_next):
 
 @app.get("/")
 def home_page(request: Request):
-    return FileResponse(os.path.join(STATIC_DIR, "home.html"))
+    return FileResponse(os.path.join(STATIC_DIR, "home.html"), headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 
 @app.get("/assistant")
@@ -264,17 +264,17 @@ def assistant_page(request: Request):
 
 @app.get("/class")
 def class_page(request: Request):
-    return FileResponse(os.path.join(STATIC_DIR, "class.html"))
+    return FileResponse(os.path.join(STATIC_DIR, "class.html"), headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 
 @app.get("/exam-results/{assignment_id}")
 def exam_results_page(assignment_id: int, request: Request):
-    return FileResponse(os.path.join(STATIC_DIR, "exam-results.html"))
+    return FileResponse(os.path.join(STATIC_DIR, "exam-results.html"), headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 
 @app.get("/exam/{assignment_id}")
 def exam_page(assignment_id: int, request: Request):
-    return FileResponse(os.path.join(STATIC_DIR, "exam.html"))
+    return FileResponse(os.path.join(STATIC_DIR, "exam.html"), headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 
 @app.get("/assignment/{assignment_id}")
@@ -284,7 +284,7 @@ def assignment_page(assignment_id: int, request: Request):
 
 @app.get("/study")
 def study_page(request: Request):
-    return FileResponse(os.path.join(STATIC_DIR, "study.html"))
+    return FileResponse(os.path.join(STATIC_DIR, "study.html"), headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 
 @app.get("/study/practice/{exercise_id}")

@@ -128,6 +128,7 @@ class AssignmentUpdateRequest(BaseModel):
 
 class ExamSubmitRequest(BaseModel):
     answers: list[str] = []
+    forced_reason: str = ""
 
 
 class ManualGradeItem(BaseModel):
@@ -814,8 +815,11 @@ def _finalize_expired(assignment: dict, submission: dict) -> dict:
     if submission.get("started_at"):
         elapsed = max(0.0, time.time() - float(submission["started_at"]))
     results, score, status = _grade_exam(assignment, answers, elapsed_seconds=elapsed)
+    duration = int(assignment.get("duration_minutes") or 0)
+    reason = "timeout" if (duration and submission.get("started_at")
+                           and time.time() > float(submission["started_at"]) + duration * 60) else "deadline"
     store().submit_exam(int(assignment["id"]), int(submission["user_id"]), answers, score,
-                        details=results, status=status)
+                        details=results, status=status, forced=True, forced_reason=reason)
     _enqueue_exam_suspicion(assignment, int(submission["user_id"]), answers, elapsed)
     return store().get_exam_submission(int(assignment["id"]), int(submission["user_id"]))
 
@@ -898,8 +902,10 @@ def exam_submit(assignment_id: int, payload: ExamSubmitRequest, request: Request
     answers = list(payload.answers or [])
     elapsed = max(0.0, now - float(submission["started_at"])) if submission.get("started_at") else None
     results, score, status = _grade_exam(assignment, answers, elapsed_seconds=elapsed)
+    forced_reason = payload.forced_reason if payload.forced_reason in ("timeout", "switch_limit", "deadline") else ""
     store().submit_exam(assignment_id, user["id"], answers, score,
-                        details=results, status=status)
+                        details=results, status=status,
+                        forced=bool(forced_reason), forced_reason=forced_reason)
     _enqueue_exam_suspicion(assignment, user["id"], answers, elapsed)
     store().record_event(user["id"], "exam_submit", {"assignment_id": assignment_id, "score": score})
     return {"ok": True, "score": score,
@@ -945,6 +951,7 @@ def exam_submissions(assignment_id: int, request: Request):
         {"user_id": r["user_id"], "name": _user_name(r["user_id"]),
          "score": r["score"], "status": r["status"],
          "started_at": r.get("started_at"), "submitted_at": r["submitted_at"],
+         "forced": bool(r.get("forced")), "forced_reason": r.get("forced_reason") or "",
          "duration_seconds": int(max(0, (r.get("submitted_at") or 0) - (r.get("started_at") or 0)))
          if r.get("submitted_at") and r.get("started_at") else 0,
          "answers": r.get("answers") or [], "details": r.get("details") or []}

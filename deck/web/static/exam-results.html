@@ -32,6 +32,12 @@
     const examId = Number(location.pathname.split("/").pop().replace(/\D/g, ""));
     let paper = [], students = [], assignment = null;
 
+    function forcedText(stu) {
+      if (!stu.forced) return "";
+      return stu.forced_reason === "switch_limit" ? "强制交卷 · 切屏超限"
+        : stu.forced_reason === "deadline" ? "强制交卷 · 截止" : "强制交卷 · 超时";
+    }
+
     function usedText(stu) {
       const sec = Number(stu.duration_seconds || 0);
       if (!sec) return "";
@@ -58,7 +64,8 @@
         <span style="flex:1"><b>${esc(stu.name)}</b><br>
           <span class="muted">得分 ${Math.round((stu.score || 0) * 100)}%
           ${usedText(stu) ? ` · 用时 ${usedText(stu)}` : ""}
-          ${stu.submitted_at ? ` · 交卷 ${new Date(stu.submitted_at * 1000).toLocaleString()}` : ""}</span>
+          ${stu.submitted_at ? ` · 交卷 ${new Date(stu.submitted_at * 1000).toLocaleString()}` : ""}
+          ${forcedText(stu) ? ` · ${forcedText(stu)}` : ""}</span>
         </span>
         <span class="status">批改 →</span>
       </div>`).join("");
@@ -103,6 +110,7 @@
           <b>${Math.round((stu.score || 0) * 100)}%</b>
           ${usedText(stu) ? `<span class="muted">用时 ${usedText(stu)}</span>` : ""}
           ${stu.submitted_at ? `<span class="muted">交卷 ${new Date(stu.submitted_at * 1000).toLocaleString()}</span>` : ""}
+          ${forcedText(stu) ? `<span class="chip" style="background:#ffe8e8;color:#b91c1c">${esc(forcedText(stu))}</span>` : ""}
         </div>
       </div>
       <div class="card" data-user="${stu.user_id}">
