@@ -6,12 +6,15 @@
 import json
 import secrets
 import sqlite3
+import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
 
 from . import config
 from .schema import SCHEMA
+
+_AI_UPDATE_LOCK = threading.Lock()
 
 
 def _now() -> float:
@@ -936,7 +939,8 @@ class EduStore:
 
     def update_exam_ai(self, assignment_id: int, user_id: int, index: int,
                        suspicion: dict) -> None:
-        with self.conn() as conn:
+        # 同一份答卷的多个代码题会并发分析，必须串行合并，否则后写覆盖先写
+        with _AI_UPDATE_LOCK, self.conn() as conn:
             row = conn.execute(
                 "SELECT details FROM exam_submissions WHERE assignment_id = ? AND user_id = ?",
                 (assignment_id, user_id),
