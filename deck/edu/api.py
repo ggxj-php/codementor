@@ -995,6 +995,15 @@ def teacher_heatmap(class_id: int, request: Request):
     return {"ok": True, "heatmap": data}
 
 
+@router.get("/teacher/exercises/{exercise_id}")
+def teacher_exercise_detail(exercise_id: int, request: Request):
+    _teacher(request)
+    exercise = store().get_exercise(exercise_id, include_answer=True)
+    if not exercise:
+        raise HTTPException(status_code=404, detail="题目不存在")
+    return {"ok": True, "exercise": exercise, "tests": store().get_tests(exercise_id)}
+
+
 @router.get("/teacher/classes/{class_id}/ai-suspicion")
 def teacher_ai_suspicion(class_id: int, request: Request):
     _teacher(request)

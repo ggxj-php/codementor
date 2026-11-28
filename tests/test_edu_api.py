@@ -235,3 +235,12 @@ def test_manual_grading_pending(client):
                          headers={"x-test-role": "teacher"},
                          json={"grades": [{"index": 0, "score": 1.0, "feedback": "对"}]}).json()
     assert graded["score"] == 1.0
+
+
+def test_teacher_can_view_exercise_detail(client):
+    data = client.get("/api/edu/teacher/exercises/13",
+                      headers={"x-test-role": "teacher"}).json()
+    assert data["exercise"]["title"]
+    assert "hidden_tests" not in data["exercise"]
+    assert data["tests"]
+    assert client.get("/api/edu/teacher/exercises/13").status_code == 403
