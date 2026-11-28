@@ -57,7 +57,6 @@
         <div class="form-grid">
           <select id="chapter-course"></select>
           <input id="chapter-title" placeholder="章节名，如 第 4 章 图" />
-          <input id="chapter-order" type="number" placeholder="排序（可选）" />
           <input id="chapter-kps" placeholder="知识点标签，逗号分隔" />
           <button class="btn primary span2" id="chapter-create">创建章节</button>
         </div>
@@ -265,7 +264,7 @@
         await api("/api/edu/admin/chapters", { method: "POST", body: {
           course_id: Number($("#chapter-course").value),
           title: $("#chapter-title").value.trim(),
-          order_no: Number($("#chapter-order").value) || 0,
+          order_no: 0,
           kp_tags: $("#chapter-kps").value.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
         }});
         $("#chapter-title").value = "";

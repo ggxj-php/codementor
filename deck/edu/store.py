@@ -781,9 +781,15 @@ class EduStore:
     def create_chapter(self, course_id: int, title: str, order_no: int = 0,
                        kp_tags: list | None = None) -> dict:
         with self.conn() as conn:
+            if not int(order_no or 0):
+                row = conn.execute(
+                    "SELECT COALESCE(MAX(order_no), 0) + 1 AS n FROM chapters WHERE course_id = ?",
+                    (course_id,),
+                ).fetchone()
+                order_no = int(row["n"] if row else 1)
             cur = conn.execute(
                 "INSERT INTO chapters(course_id, title, order_no, kp_tags) VALUES (?,?,?,?)",
-                (course_id, title, int(order_no or 0), _dumps(kp_tags or [])),
+                (course_id, title, int(order_no or 1), _dumps(kp_tags or [])),
             )
             return {"id": int(cur.lastrowid), "course_id": course_id, "title": title}
 

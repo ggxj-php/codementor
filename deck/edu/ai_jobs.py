@@ -1,6 +1,7 @@
 """异步 AI 可疑率分析：学生提交后入线程池，教师端只读结果。"""
 import json
 import logging
+import os
 from concurrent.futures import ThreadPoolExecutor
 
 from . import ai_detect
@@ -14,13 +15,22 @@ def _store():
     return get_store().init()
 
 
+def _enabled() -> bool:
+    # pytest 下不启后台线程，避免临时数据库被退出时的线程拖住
+    return not os.environ.get("PYTEST_CURRENT_TEST")
+
+
 def enqueue_attempt(attempt_id: int, code: str, exercise: dict,
                     elapsed_seconds: float | None = None) -> None:
+    if not _enabled():
+        return
     _executor.submit(_run_attempt, attempt_id, code, exercise, elapsed_seconds)
 
 
 def enqueue_exam(assignment_id: int, user_id: int, index: int, code: str,
                  exercise: dict, elapsed_seconds: float | None = None) -> None:
+    if not _enabled():
+        return
     _executor.submit(_run_exam, assignment_id, user_id, index, code, exercise, elapsed_seconds)
 
 
