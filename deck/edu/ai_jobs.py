@@ -52,3 +52,10 @@ def _run_exam(assignment_id: int, user_id: int, index: int, code: str,
         _store().update_exam_ai(assignment_id, user_id, index, result)
     except Exception:                                # noqa: BLE001
         log.exception("AI 可疑率分析失败 exam=%s user=%s", assignment_id, user_id)
+        try:
+            _store().update_exam_ai(assignment_id, user_id, index, {
+                "score": 0, "level": "low", "method": "rules", "ai_used": False,
+                "reasons": ["AI 复核超时/失败，已退回规则分"], "ai_pending": False,
+            })
+        except Exception:                            # noqa: BLE001
+            log.exception("AI 可疑率回退写回失败")

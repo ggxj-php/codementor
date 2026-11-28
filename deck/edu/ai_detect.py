@@ -168,7 +168,7 @@ def score_code_llm(code: str, exercise: dict | None = None,
         _skill_prompt()
         + f"\n\n【题目】{title}\n{stem}\n"
         + f"\n【规则预筛】{base['score']} 分；信号：{'；'.join(base['reasons'][:5])}\n"
-        + f"\n【学生代码（{len(code)} 字符）】\n```python\n{code[:6000]}\n```\n"
+        + f"\n【学生代码（{len(code)} 字符）】\n```python\n{code[:3000]}\n```\n"
         + "\n只输出 JSON，不要解释。"
     )
     raw = ""
@@ -176,9 +176,11 @@ def score_code_llm(code: str, exercise: dict | None = None,
         if llm is None:
             from ..llm import complete
 
-            raw = complete([{"role": "user", "content": prompt}], max_tokens=3000)
+            raw = complete([{"role": "user", "content": prompt}], max_tokens=1200,
+                           thinking=False, timeout=45)
         else:
-            raw = llm([{"role": "user", "content": prompt}], max_tokens=3000)
+            raw = llm([{"role": "user", "content": prompt}], max_tokens=1200,
+                      thinking=False, timeout=45)
     except Exception:                                # noqa: BLE001
         raw = ""
     data = _json_object(raw)

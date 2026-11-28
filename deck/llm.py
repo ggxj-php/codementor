@@ -62,7 +62,7 @@ def _think_extra(thinking):
 
 
 def complete(messages: list, model: str = "", api_key: str = "", base_url: str = "",
-             max_tokens: int = 1024, thinking: bool = True):
+             max_tokens: int = 1024, thinking: bool = True, timeout: float | None = None):
     """一次性把回答收完，给内部的小任务用（比如检索前把问题翻成英文关键词）。
 
     max_tokens 不能太小：带思考的模型思维链也吃这个额度，给几百的话正文一个字都
@@ -85,13 +85,12 @@ def complete(messages: list, model: str = "", api_key: str = "", base_url: str =
     last_error = None
     for kwargs in attempts:
         try:
-            reply = _client(key, base).chat.completions.create(
-                model=model,
-                messages=messages,
-                max_tokens=max_tokens,
-                temperature=0,     # 这类任务要的是稳定，不要发挥
-                **kwargs,
-            )
+            call = {"model": model, "messages": messages, "max_tokens": max_tokens,
+                    "temperature": 0}  # 这类任务要的是稳定，不要发挥
+            if timeout:
+                call["timeout"] = timeout
+            call.update(kwargs)
+            reply = _client(key, base).chat.completions.create(**call)
             break
         except Exception as exc:      # noqa: BLE001
             last_error = exc
