@@ -17,6 +17,7 @@ from . import (
     files,
     forensics,
     kb,
+    learning,
     logic,
     mcu,
     numconv,
@@ -34,7 +35,7 @@ from . import (
 
 _MODULES = (basics, kb, search, files, docs, download, forensics, runner, sticker, render, diagram,
             asm_sim, asm86, mcu, logic, numconv, calc, text, textstat, skillbox, ask,
-            browser_tools, deepseek_tools)
+            browser_tools, deepseek_tools, learning)
 
 # 这些工具把「外部内容」带进上下文：网页正文、搜索结果、知识库片段、
 # 文件/文档里的文字、图片里读出来的字、二进制里挖出来的串、甚至文件名。
@@ -127,6 +128,11 @@ TOOL_GROUPS = {
         "desc": "加载服务器上装的 Agent Skills（例如 PPT 生成）",
         "tools": ("list_skills", "load_skill", "list_skill_files", "read_skill_file"),
     },
+    "learning": {
+        "label": "我的学习数据",
+        "desc": "查当前用户自己的错题、考试/作业、待办",
+        "tools": ("my_learning",),
+    },
     "text": {
         "label": "文本处理",
         "desc": "正则调试、文本 diff、JSON 处理",
@@ -154,9 +160,10 @@ def enabled_groups():
     from .. import settings
 
     saved = settings.tool_groups()
-    if saved is None:
-        return set(TOOL_GROUPS)
-    return {g for g in saved if g in TOOL_GROUPS}
+    groups = set(TOOL_GROUPS) if saved is None else {g for g in saved if g in TOOL_GROUPS}
+    # 个人学习数据是只读能力，新增后必须始终可用，避免旧后台配置把它关掉
+    groups.add("learning")
+    return groups
 
 
 def group_of(name):

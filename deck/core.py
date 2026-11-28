@@ -33,6 +33,7 @@ from .llm_errors import ContextOverflow, LLMError
 from .tools import active_specs, execute
 from .tools import diagram as diagram_tool
 from .tools import download as download_tool
+from .tools import learning as learning_tool
 from .tools.render import append_marks, strip_marks
 from .tools.sticker import MOODS, pick_sticker
 
@@ -475,6 +476,7 @@ class DeckAgent:
         try:
             # 下载链接按用户隔离：工具里靠这个拿到当前用户 id
             download_tool.set_owner(self.owner)
+            learning_tool.set_owner(self.owner)
             try:
                 browser_mod.manager().reset_steps(self.owner or 0)
             except Exception:                 # noqa: BLE001
