@@ -32,6 +32,8 @@ SPECS = [{
                           "description": "要查的范围，默认 all"},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 15,
                           "description": "最多返回几条，默认 8"},
+                "keyword": {"type": "string",
+                            "description": "可选：课程/作业/题目关键词，如“计组”“第一次作业”。用户指定了课程或作业时传进来，避免翻旧账。"},
             },
         },
     },
@@ -43,7 +45,7 @@ def _short(text, limit=220):
     return text[:limit] + ("…" if len(text) > limit else "")
 
 
-def my_learning(scope="all", limit=8):
+def my_learning(scope="all", limit=8, keyword=""):
     uid = _owner()
     if not uid:
         return "当前没有登录用户，不能查个人学习数据。"
@@ -75,9 +77,9 @@ def my_learning(scope="all", limit=8):
                 if opts:
                     lines.append("  选项：" + " | ".join(str(o) for o in opts))
                 if r["answer"]:
-                    lines.append(f"  内部参考答案（只用于你判断，绝对不要原样告诉学生）：{_short(r['answer'], 220)}")
+                    lines.append(f"  内部参考答案（只用于你判断，绝对不要原样告诉学生）：{_short(r['answer'], 120)}")
                 if r["explanation"]:
-                    lines.append(f"  内部讲解（参考，不要直接念）：{_short(r['explanation'], 220)}")
+                    lines.append(f"  内部讲解（参考，不要直接念）：{_short(r['explanation'], 120)}")
 
         # 考试/作业里做错的题（按提交详情）
         with store.conn() as conn:
@@ -86,7 +88,7 @@ def my_learning(scope="all", limit=8):
                 "a.title, a.kind, a.class_id "
                 "FROM exam_submissions s JOIN assignments a ON a.id = s.assignment_id "
                 "WHERE s.user_id = ? AND s.status != 'doing' "
-                "ORDER BY s.submitted_at DESC LIMIT ?", (uid, limit)).fetchall()
+                "ORDER BY s.submitted_at DESC LIMIT ?", (uid, max(20, limit))).fetchall()
             class_ids = [r["class_id"] for r in subs]
             course_names = {}
             if class_ids:
@@ -95,6 +97,18 @@ def my_learning(scope="all", limit=8):
                         f"SELECT c.id, co.name FROM classes c JOIN courses co ON co.id = c.course_id "
                         f"WHERE c.id IN ({marks})", class_ids):
                     course_names[row["id"]] = row["name"]
+        aliases = {"计组": "计算机组成原理", "数构": "数据结构", "操统": "操作系统",
+                   "网安": "网络安全", "计网": "计算机网络"}
+        key = (keyword or "").strip()
+        for short, full in aliases.items():
+            if short in key:
+                key = key.replace(short, full)
+        if key:
+            def _match(row):
+                title = str(row["title"] or "")
+                course = str(course_names.get(row["class_id"], ""))
+                return (key in title or key in course or title in key or course in key)
+            subs = [r for r in subs if _match(r)]
         if subs:
             lines.append("\n【最近考试/作业】")
             for sub in subs:
@@ -115,7 +129,10 @@ def my_learning(scope="all", limit=8):
                     f"{course_names.get(sub['class_id'], '')}）得分 {round((sub['score'] or 0)*100)}%，"
                     f"状态 {sub['status']}")
                 custom = detail.get("questions") or []
+                shown = 0
                 for idx, d in enumerate(parsed):
+                    if shown >= 3:
+                        break
                     if idx >= len(ex_ids):
                         ci = idx - len(ex_ids)
                         q = custom[ci] if ci < len(custom) else {}
@@ -140,6 +157,7 @@ def my_learning(scope="all", limit=8):
                     # 简答题即使得分高也展示：学生常想让助教看“为什么扣了 5 分”
                     if d.get("ok") and qtype not in ("analysis", "short") and not d.get("pending"):
                         continue
+                    shown += 1
                     status = ("待批改" if d.get("pending") else
                               f"得分 {round((d.get('score') or 0) * 100)}%")
                     lines.append(
@@ -152,9 +170,9 @@ def my_learning(scope="all", limit=8):
                     if options:
                         lines.append("    选项：" + " | ".join(str(o) for o in options))
                     if reference:
-                        lines.append(f"    内部参考答案（只用于你判断，绝对不要原样告诉学生）：{_short(reference, 260)}")
+                        lines.append(f"    内部参考答案（只用于你判断，绝对不要原样告诉学生）：{_short(reference, 140)}")
                     if explanation:
-                        lines.append(f"    内部讲解（参考，不要直接念）：{_short(explanation, 260)}")
+                        lines.append(f"    内部讲解（参考，不要直接念）：{_short(explanation, 140)}")
 
     if scope in ("all", "assignments"):
         with store.conn() as conn:
