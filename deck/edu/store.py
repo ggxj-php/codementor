@@ -1153,6 +1153,35 @@ class EduStore:
             )
             return cur.rowcount > 0
 
+    def pending_assignments(self, user_id: int, course_id: int = 0) -> list:
+        """当前学生未完成的作业/考试，按截止时间排序。"""
+        with self.conn() as conn:
+            rows = conn.execute(
+                "SELECT e.class_id, c.course_id, co.name AS course "
+                "FROM enrollments e JOIN classes c ON c.id = e.class_id "
+                "JOIN courses co ON co.id = c.course_id "
+                "WHERE e.user_id = ? AND e.role = 'student' "
+                + ("AND c.course_id = ? " if course_id else "") +
+                "ORDER BY e.class_id", ((user_id, course_id) if course_id else (user_id,))
+            ).fetchall()
+        items = []
+        for row in rows:
+            for a in self.list_assignments(row["class_id"], user_id=user_id):
+                if a.get("submitted"):
+                    continue
+                items.append({
+                    "id": a["id"],
+                    "title": a["title"],
+                    "kind": a.get("kind") or "homework",
+                    "due_at": a.get("due_at"),
+                    "class_id": row["class_id"],
+                    "course_id": row["course_id"],
+                    "course": row["course"],
+                    "percent": a.get("percent") or 0,
+                })
+        items.sort(key=lambda x: (x["due_at"] is None, x["due_at"] or 0))
+        return items[:12]
+
     def list_assignments(self, class_id: int, user_id: int = 0,
                          for_teacher: bool = False) -> list:
         with self.conn() as conn:

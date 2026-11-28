@@ -247,14 +247,28 @@
         <a class="btn primary" href="/study/practice/${next.id}">开始做题</a>`;
     }
 
+    function dueText(value) {
+      if (!value) return "不限";
+      const d = new Date(Number(value) * 1000);
+      if (Number.isNaN(d.getTime())) return "";
+      return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    }
+
     async function loadPlan() {
       const { plan } = await api("/api/edu/me/plan");
       $("#plan-text").textContent = plan.review_plan || "先做一道题，系统会生成计划。";
-      $("#plan-list").innerHTML = (plan.next_exercises || []).map((item) => `
+      const pending = (plan.pending_assignments || []).map((a) => `
+        <a class="exercise" href="${a.kind === "exam" ? `/exam/${a.id}` : `/assignment/${a.id}`}">
+          <span class="idx">${a.kind === "exam" ? "考" : "作"}</span>
+          <span>${esc(a.title)}<br><span class="muted">${esc(a.course || "")} · 截止 ${dueText(a.due_at)}</span></span>
+          <span class="status tag-fail">未完成</span>
+        </a>`).join("");
+      const exercises = (plan.next_exercises || []).map((item) => `
         <a class="exercise" href="/study/practice/${item.id}">
           <span class="idx">#${item.id}</span><span>${esc(item.title)}</span>
           <span class="status muted">${esc(item.reason || "")}</span>
-        </a>`).join("") || `<p class="muted">暂无待做题</p>`;
+        </a>`).join("");
+      $("#plan-list").innerHTML = pending + exercises || `<p class="muted">暂无待做题</p>`;
     }
 
     function openModal(title) {

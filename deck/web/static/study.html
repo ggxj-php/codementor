@@ -77,19 +77,34 @@
     }
     $("#logout").onclick = (e) => { e.preventDefault(); logout(); };
 
-    async function loadPlan() {
+    function dueText(value) {
+      if (!value) return "不限";
+      const d = new Date(Number(value) * 1000);
+      if (Number.isNaN(d.getTime())) return "";
+      return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    }
+
+    async function loadPlan(courseId) {
       if (window.__guest) { $("#plan-text").textContent = "登录后生成今日学习计划"; return; }
       try {
-        const data = await api("/api/edu/me/plan");
+        const query = courseId ? `?course_id=${courseId}` : "";
+        const data = await api(`/api/edu/me/plan${query}`);
         const plan = data.plan || {};
         $("#plan-text").textContent = plan.review_plan || "先做一道题，系统会给出计划。";
         const list = $("#plan-list");
-        list.innerHTML = (plan.next_exercises || []).map((item) => `
+        const pending = (plan.pending_assignments || []).map((a) => `
+          <a class="exercise" href="${a.kind === "exam" ? `/exam/${a.id}` : `/assignment/${a.id}`}">
+            <span class="idx">${a.kind === "exam" ? "考" : "作"}</span>
+            <span>${esc(a.title)}<br><span class="muted">${esc(a.course || "")} · 截止 ${dueText(a.due_at)}</span></span>
+            <span class="status tag-fail">未完成</span>
+          </a>`).join("");
+        const exercises = (plan.next_exercises || []).map((item) => `
           <a class="exercise" href="/study/practice/${item.id}">
             <span class="idx">#${item.id}</span>
             <span>${esc(item.title)}</span>
             <span class="status muted">${esc(item.reason || "")}</span>
-          </a>`).join("") || `<p class="muted">还没有待做题</p>`;
+          </a>`).join("");
+        list.innerHTML = pending + exercises || `<p class="muted">还没有待做题</p>`;
       } catch (err) {
         $("#plan-text").textContent = "学习计划加载失败：" + err.message;
       }
@@ -164,7 +179,7 @@
         (ch.kp_tags || []).forEach((k) => kps.add(k));
         (ch.exercises || []).forEach((ex) => (ex.kp_tags || []).forEach((k) => kps.add(k)));
       });
-      await loadMastery(kps);
+      await Promise.all([loadMastery(kps), loadPlan(course.id)]);
       const box = $("#outline");
       box.innerHTML = (outline.chapters || []).map((ch) => `
         <div style="margin:14px 0">
@@ -217,7 +232,7 @@
         $("#nav-teacher").hidden = false;
       }
       $("#back-courses").onclick = showCourseList;
-      await Promise.all([loadPlan(), loadCourse()]);
+      await loadCourse();
     })();
   </script>
 </body>

@@ -410,7 +410,7 @@ def my_profile(request: Request):
 
 
 @router.get("/me/plan")
-def my_plan(request: Request):
+def my_plan(request: Request, course_id: int | None = None):
     user = _user(request)
     attempts = store().list_attempts(user["id"], limit=20)
     courses = store().list_courses(user["id"])
@@ -418,12 +418,19 @@ def my_plan(request: Request):
         return {"ok": True, "plan": {"focus_kp": "", "next_exercises": [],
                                      "review_plan": "先加入班级，加入后才会有课程和练习计划",
                                      "rationale": ""}}
-    outline = store().outline(courses[0]["id"], user["id"])
+    current = next((c for c in courses if course_id and int(c["id"]) == int(course_id)), courses[0])
+    outline = store().outline(current["id"], user["id"])
     exercises = []
     for chapter in outline.get("chapters", []):
         for item in chapter["exercises"]:
             exercises.append(item)
-    plan = agents.make_plan(store().get_mastery(user["id"]), attempts, exercises)
+    plan = agents.make_plan(store().get_mastery(user["id"]), attempts, exercises,
+                            use_llm=False)
+    pending = store().pending_assignments(user["id"], current["id"])
+    plan["pending_assignments"] = pending
+    plan["pending_course"] = current["name"]
+    if pending:
+        plan["review_plan"] = f"{current['name']} 还有 {len(pending)} 个作业/考试未完成，先完成它们，再按计划复习。"
     return {"ok": True, "plan": plan}
 
 

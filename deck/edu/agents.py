@@ -200,7 +200,8 @@ def hint(exercise: dict, level: int, attempt: dict | None = None, llm=None) -> d
     return {"hint": clean_llm_text(text), "level": level, "cites": []}
 
 
-def make_plan(mastery: list, attempts: list, exercises: list, llm=None) -> dict:
+def make_plan(mastery: list, attempts: list, exercises: list, llm=None,
+              use_llm: bool = True) -> dict:
     mastery_map = {m["kp"]: m["score"] for m in mastery}
     passed_ids = {a["exercise_id"] for a in attempts if a.get("verdict") == "pass"}
     candidates = [e for e in exercises if e.get("id") not in passed_ids]
@@ -216,6 +217,8 @@ def make_plan(mastery: list, attempts: list, exercises: list, llm=None) -> dict:
         "review_plan": "先复习讲义对应小节，再做 1 道同类题，最后复述一遍思路。",
         "rationale": f"优先补掌握度最低的知识点：{(focus.get('kp_tags') or [''])[0]}",
     }
+    if not use_llm:
+        return fallback
     messages = [
         {"role": "system", "content": build_system_prompt("planner")},
         {"role": "user", "content": json.dumps({
