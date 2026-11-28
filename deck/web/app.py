@@ -259,7 +259,8 @@ def home_page(request: Request):
 
 @app.get("/assistant")
 def assistant_page(request: Request):
-    return FileResponse(os.path.join(STATIC_DIR, "assistant.html"))
+    return FileResponse(os.path.join(STATIC_DIR, "assistant.html"),
+                        headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 
 @app.get("/class")
@@ -289,12 +290,14 @@ def study_page(request: Request):
 
 @app.get("/study/practice/{exercise_id}")
 def practice_page(exercise_id: int, request: Request):
-    return FileResponse(os.path.join(STATIC_DIR, "practice.html"))
+    return FileResponse(os.path.join(STATIC_DIR, "practice.html"),
+                        headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 
 @app.get("/teacher")
 def teacher_page(request: Request):
-    return FileResponse(os.path.join(STATIC_DIR, "teacher.html"))
+    return FileResponse(os.path.join(STATIC_DIR, "teacher.html"),
+                        headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 
 @app.get("/api/app/latest", include_in_schema=False)
