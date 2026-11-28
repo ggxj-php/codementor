@@ -102,6 +102,8 @@ class AssignmentCreateRequest(BaseModel):
     start_at: float | None = None
     ai_grade: bool = False
     ai_strictness: int = 3
+    no_paste: bool = False
+    warn_switch: bool = False
 
 
 class ExamSubmitRequest(BaseModel):
@@ -582,7 +584,9 @@ def create_assignment(class_id: int, payload: AssignmentCreateRequest, request: 
                                      duration_minutes=payload.duration_minutes,
                                      start_at=payload.start_at,
                                      ai_grade=payload.ai_grade,
-                                     ai_strictness=payload.ai_strictness)
+                                     ai_strictness=payload.ai_strictness,
+                                     no_paste=payload.no_paste,
+                                     warn_switch=payload.warn_switch)
     return {"ok": True, "assignment": item}
 
 
@@ -612,66 +616,9 @@ def _exam_paper(assignment: dict) -> list:
     return paper
 
 
-@router.get("/exams/{assignment_id}")
-def exam_paper(assignment_id: int, request: Request):
-    user = _user(request)
-    assignment = store().get_assignment(assignment_id)
-    if not assignment:
-        raise HTTPException(status_code=404, detail="作业/考试不存在")
-    _, _, role = _class_access(assignment["class_id"], request)
-    submission = store().get_exam_submission(assignment_id, user["id"])
-    now = time.time()
-    if assignment.get("due_at") and now > float(assignment["due_at"]):
-        if not submission:
-            raise HTTPException(status_code=400, detail="已过截止时间")
-    return {
-        "ok": True,
-        "assignment": {k: assignment.get(k) for k in (
-            "id", "title", "description", "kind", "due_at", "duration_minutes", "start_at",
-            "class_id", "ai_grade", "ai_strictness")},
-        "questions": _exam_paper(assignment),
-        "submission": submission,
-        "server_time": now,
-        "my_role": role,
-    }
-
-
-@router.post("/exams/{assignment_id}/start")
-def exam_start(assignment_id: int, request: Request):
-    user = _user(request)
-    assignment = store().get_assignment(assignment_id)
-    if not assignment:
-        raise HTTPException(status_code=404, detail="作业/考试不存在")
-    _class_access(assignment["class_id"], request)
-    now = time.time()
-    if assignment.get("due_at") and now > float(assignment["due_at"]):
-        raise HTTPException(status_code=400, detail="已过截止时间")
-    submission = store().start_exam(assignment_id, user["id"])
-    return {"ok": True, "started_at": submission["started_at"],
-            "duration_minutes": assignment.get("duration_minutes") or 0,
-            "submission": submission}
-
-
-@router.post("/exams/{assignment_id}/submit")
-def exam_submit(assignment_id: int, payload: ExamSubmitRequest, request: Request):
-    user = _user(request)
-    assignment = store().get_assignment(assignment_id)
-    if not assignment:
-        raise HTTPException(status_code=404, detail="作业/考试不存在")
-    _class_access(assignment["class_id"], request)
-    submission = store().get_exam_submission(assignment_id, user["id"]) or store().start_exam(
-        assignment_id, user["id"])
-    now = time.time()
-    if assignment.get("due_at") and now > float(assignment["due_at"]):
-        raise HTTPException(status_code=400, detail="已过截止时间")
-    duration = int(assignment.get("duration_minutes") or 0)
-    if duration and submission.get("started_at") and now > float(submission["started_at"]) + duration * 60:
-        raise HTTPException(status_code=400, detail="考试时间已到")
+def _grade_exam(assignment: dict, answers: list) -> tuple[list, float, str]:
     paper = _exam_paper(assignment)
-    answers = list(payload.answers or [])
-    results = []
-    pending = False
-    total_score = 0.0
+    results, pending, total_score = [], False, 0.0
     for index, question in enumerate(paper):
         got = (answers[index] if index < len(answers) else "")
         item = {"index": index, "question_type": question["type"],
@@ -729,13 +676,122 @@ def exam_submit(assignment_id: int, payload: ExamSubmitRequest, request: Request
         total_score += float(item["score"])
         results.append(item)
     score = round(total_score / len(paper), 3) if paper else 0.0
-    status = "pending" if pending else "submitted"
+    return results, score, "pending" if pending else "submitted"
+
+
+def _exam_expired(assignment: dict, submission: dict, now: float) -> bool:
+    if not submission or submission.get("status") != "doing":
+        return False
+    due = assignment.get("due_at")
+    if due and now > float(due):
+        return True
+    duration = int(assignment.get("duration_minutes") or 0)
+    started = submission.get("started_at")
+    return bool(duration and started and now > float(started) + duration * 60)
+
+
+def _finalize_expired(assignment: dict, submission: dict) -> dict:
+    now = time.time()
+    if not _exam_expired(assignment, submission, now):
+        return submission
+    answers = submission.get("answers") or []
+    results, score, status = _grade_exam(assignment, answers)
+    store().submit_exam(int(assignment["id"]), int(submission["user_id"]), answers, score,
+                        details=results, status=status)
+    return store().get_exam_submission(int(assignment["id"]), int(submission["user_id"]))
+
+
+@router.get("/exams/{assignment_id}")
+def exam_paper(assignment_id: int, request: Request):
+    user = _user(request)
+    assignment = store().get_assignment(assignment_id)
+    if not assignment:
+        raise HTTPException(status_code=404, detail="作业/考试不存在")
+    _, _, role = _class_access(assignment["class_id"], request)
+    submission = store().get_exam_submission(assignment_id, user["id"])
+    if submission:
+        submission = _finalize_expired(assignment, submission)
+    now = time.time()
+    if assignment.get("due_at") and now > float(assignment["due_at"]):
+        if not submission:
+            raise HTTPException(status_code=400, detail="已过截止时间")
+    return {
+        "ok": True,
+        "assignment": {k: assignment.get(k) for k in (
+            "id", "title", "description", "kind", "due_at", "duration_minutes", "start_at",
+            "class_id", "ai_grade", "ai_strictness", "no_paste", "warn_switch")},
+        "questions": _exam_paper(assignment),
+        "submission": submission,
+        "server_time": now,
+        "my_role": role,
+    }
+
+
+@router.post("/exams/{assignment_id}/start")
+def exam_start(assignment_id: int, request: Request):
+    user = _user(request)
+    assignment = store().get_assignment(assignment_id)
+    if not assignment:
+        raise HTTPException(status_code=404, detail="作业/考试不存在")
+    _class_access(assignment["class_id"], request)
+    now = time.time()
+    if assignment.get("due_at") and now > float(assignment["due_at"]):
+        raise HTTPException(status_code=400, detail="已过截止时间")
+    submission = store().start_exam(assignment_id, user["id"])
+    submission = _finalize_expired(assignment, submission)
+    return {"ok": True, "started_at": submission.get("started_at"),
+            "forced": submission.get("status") != "doing",
+            "duration_minutes": assignment.get("duration_minutes") or 0,
+            "submission": submission}
+
+
+@router.post("/exams/{assignment_id}/submit")
+def exam_submit(assignment_id: int, payload: ExamSubmitRequest, request: Request):
+    user = _user(request)
+    assignment = store().get_assignment(assignment_id)
+    if not assignment:
+        raise HTTPException(status_code=404, detail="作业/考试不存在")
+    _class_access(assignment["class_id"], request)
+    submission = store().get_exam_submission(assignment_id, user["id"]) or store().start_exam(
+        assignment_id, user["id"])
+    now = time.time()
+    if _exam_expired(assignment, submission, now):
+        submission = _finalize_expired(assignment, submission)
+        return {"ok": True, "score": submission.get("score") or 0.0,
+                "correct": sum(1 for r in (submission.get("details") or []) if r.get("ok")),
+                "total": len(submission.get("details") or []),
+                "results": submission.get("details") or [],
+                "status": submission.get("status"), "forced": True}
+    if assignment.get("due_at") and now > float(assignment["due_at"]):
+        raise HTTPException(status_code=400, detail="已过截止时间")
+    answers = list(payload.answers or [])
+    results, score, status = _grade_exam(assignment, answers)
     store().submit_exam(assignment_id, user["id"], answers, score,
                         details=results, status=status)
     store().record_event(user["id"], "exam_submit", {"assignment_id": assignment_id, "score": score})
     return {"ok": True, "score": score,
             "correct": sum(1 for r in results if r["ok"]),
-            "total": len(paper), "results": results, "status": status}
+            "total": len(results), "results": results, "status": status}
+
+
+@router.post("/exams/{assignment_id}/draft")
+def exam_draft(assignment_id: int, payload: ExamSubmitRequest, request: Request):
+    user = _user(request)
+    assignment = store().get_assignment(assignment_id)
+    if not assignment:
+        raise HTTPException(status_code=404, detail="作业/考试不存在")
+    _class_access(assignment["class_id"], request)
+    submission = store().get_exam_submission(assignment_id, user["id"])
+    if not submission:
+        submission = store().start_exam(assignment_id, user["id"])
+    if submission.get("status") != "doing":
+        return {"ok": True, "saved": False, "status": submission.get("status")}
+    now = time.time()
+    if _exam_expired(assignment, submission, now):
+        _finalize_expired(assignment, submission)
+        return {"ok": True, "saved": False, "forced": True}
+    store().save_exam_draft(assignment_id, user["id"], list(payload.answers or []))
+    return {"ok": True, "saved": True}
 
 
 @router.get("/exams/{assignment_id}/submissions")
@@ -747,6 +803,10 @@ def exam_submissions(assignment_id: int, request: Request):
     _, _, role = _class_access(assignment["class_id"], request)
     if role != "teacher":
         raise HTTPException(status_code=403, detail="只有教师可以看成绩")
+    rows = store().list_exam_submissions(assignment_id)
+    for row in rows:
+        if row.get("status") == "doing":
+            _finalize_expired(assignment, row)
     rows = store().list_exam_submissions(assignment_id)
     return {"ok": True, "submissions": [
         {"user_id": r["user_id"], "name": _user_name(r["user_id"]),

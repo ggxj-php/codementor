@@ -3,8 +3,29 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>码上学 · 作业/考试</title>
+  <title>码上学 · 考试</title>
   <link rel="stylesheet" href="/static/edu.css" />
+  <style>
+    .exam-top { position: sticky; top: 0; z-index: 20; background: rgba(255,255,255,.94); border-bottom: 1px solid var(--line); backdrop-filter: blur(8px); }
+    .exam-top .wrap { padding-top: 10px; padding-bottom: 10px; }
+    .exam-badge { display:inline-flex; align-items:center; gap:6px; padding:5px 10px; border-radius:999px; background:#eef3ff; color:#2f5fd0; font-size:12px; font-weight:600; }
+    .timer { font-variant-numeric: tabular-nums; font-weight:700; color:#2f6be6; }
+    .timer.warn { color:#c0392b; }
+    .exam-head { display:flex; gap:12px; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; }
+    .exam-head h1 { margin:0 0 4px; font-size:22px; }
+    .progress { height:6px; background:#e7ecf5; border-radius:999px; overflow:hidden; margin-top:10px; }
+    .progress > i { display:block; height:100%; background:#2f6be6; transition:width .2s; }
+    .q-card { position:relative; }
+    .q-head { display:flex; gap:8px; align-items:center; margin-bottom:8px; flex-wrap:wrap; }
+    .q-no { width:26px; height:26px; border-radius:8px; background:#eef3ff; color:#2f5fd0; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:13px; }
+    .q-stem { white-space:pre-wrap; line-height:1.7; }
+    .exam-actions { position:sticky; bottom:0; background:rgba(255,255,255,.96); border-top:1px solid var(--line); padding:10px 0; backdrop-filter:blur(8px); }
+    .exam-actions .wrap { display:flex; gap:10px; align-items:center; }
+    .exam-actions .muted { flex:1; }
+    .draft-tip { font-size:12px; color:#1f9d55; min-height:18px; }
+    .anti-tip { background:#fff7e6; border:1px solid #f5d79a; color:#8a5a00; border-radius:10px; padding:9px 12px; font-size:13px; }
+    @media (max-width:600px){ .exam-head h1 { font-size:19px; } }
+  </style>
   <script>
     window.MathJax = {
       tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']] },
@@ -19,142 +40,278 @@
   <div class="topbar">
     <span class="brand">码上学</span>
     <a class="nav-link" href="/">首页</a>
-    <a class="nav-link" href="/study">学习中心</a>
     <a class="nav-link" href="/class">我的课程</a>
     <span class="spacer"></span>
-    <span class="muted" id="timer"></span>
+    <span class="timer" id="timer"></span>
   </div>
   <div class="wrap" id="page"><div class="card"><p class="muted">加载中…</p></div></div>
   <script src="/static/edu.js"></script>
   <script>
     const { $, api, esc } = CME;
     const examId = Number(location.pathname.split("/").pop());
-    let paper = null, assignment = null, submission = null, role = "student";
-    let deadline = 0, submitted = false;
+    let paper = [], assignment = null, submission = null, role = "student";
+    let submitted = false, submitting = false, timerId = null, draftId = null, autosaveId = null, switchCount = 0;
+
+    function typeName(type) {
+      return { choice: "单选题", multi: "多选题", fill: "填空题", code: "编程题", analysis: "简答题" }[type] || type;
+    }
+
+    function isDone() {
+      return Boolean(submission && submission.status !== "doing");
+    }
+
+    function answeredCount() {
+      const answers = submission && submission.answers ? submission.answers : [];
+      return (paper || []).filter((q, index) => String(answers[index] || "").trim()).length;
+    }
 
     function render() {
-      const questions = paper || [];
-      const answers = submission && submission.answers ? submission.answers : [];
-      const done = submission && submission.status === "submitted";
-      let html = `<div class="card">
-        <h1>${esc(assignment.title)}</h1>
-        <span class="chip">${assignment.kind === "exam" ? "考试" : "作业"}</span>
-        ${assignment.duration_minutes ? `<span class="chip">限时 ${assignment.duration_minutes} 分钟</span>` : ""}
-        ${assignment.due_at ? `<span class="chip">截止 ${new Date(assignment.due_at * 1000).toLocaleString()}</span>` : ""}
-        ${done ? `<p class="${submission.status === "pending" ? "muted" : "tag-pass"}">
-          ${submission.status === "pending" ? "已交卷，简答题待老师批改" : `已提交 · 得分 ${Math.round((submission.score || 0) * 100)}%`}</p>` : ""}
-        ${assignment.description ? `<p class="muted" style="white-space:pre-wrap">${esc(assignment.description)}</p>` : ""}
-      </div>`;
+      const done = isDone();
+      const details = (submission && submission.details) || [];
+      const total = paper.length;
+      const percent = done ? Math.round((submission.score || 0) * 100) : 0;
+      const answered = done ? total : answeredCount();
+      let html = `<div class="exam-top"><div class="wrap">
+        <div class="exam-head">
+          <div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+              <span class="exam-badge">${assignment.kind === "exam" ? "考试" : "作业"}</span>
+              ${assignment.duration_minutes ? `<span class="exam-badge">限时 ${assignment.duration_minutes} 分钟</span>` : ""}
+              ${assignment.no_paste ? `<span class="exam-badge" style="background:#fff3cd;color:#8a5a00">禁止粘贴</span>` : ""}
+            </div>
+            <h1>${esc(assignment.title)}</h1>
+            <p class="muted" style="margin:0">${done ? `已交卷 · ${percent}%` : `已答 ${answered}/${total} 题`}
+            ${assignment.due_at ? ` · 截止 ${new Date(assignment.due_at * 1000).toLocaleString()}` : ""}</p>
+          </div>
+          <div style="text-align:right">
+            ${done ? `<div class="tag-pass" style="font-size:20px;font-weight:700">${percent}%</div>` : `<div class="muted" id="timer-note">倒计时</div>`}
+          </div>
+        </div>
+        ${!done ? `<div class="progress"><i id="progress-bar" style="width:${total ? (answered / total) * 100 : 0}%"></i></div>` : ""}
+      </div></div>`;
 
-      html += questions.map((q, index) => {
-        const value = answers[index] || "";
+      const body = `<div class="wrap">`;
+      if (assignment.description) {
+        html += `<div class="card"><p class="muted" style="white-space:pre-wrap;margin:0">${esc(assignment.description)}</p></div>`;
+      }
+      if (assignment.no_paste) {
+        html += `<div class="anti-tip">本场考试已开启防作弊：禁止粘贴/复制；${assignment.warn_switch ? "切屏会被记录；" : ""}倒计时结束自动交卷。</div>`;
+      }
+      html += body;
+
+      html += paper.map((q, index) => {
+        const value = (submission && submission.answers ? submission.answers[index] : "") || "";
+        const detail = details[index] || null;
         let input = "";
         if (q.type === "analysis" || q.type === "short") {
-          input = `<textarea id="q${index}" style="width:100%;min-height:120px;padding:10px;border:1px solid var(--line);border-radius:10px" ${done ? "disabled" : ""}>${esc(value)}</textarea>`;
+          input = `<textarea id="q${index}" style="width:100%;min-height:130px;padding:10px;border:1px solid var(--line);border-radius:10px" ${done ? "disabled" : ""}>${esc(value)}</textarea>`;
         } else if (q.type === "code") {
-          input = `<textarea id="q${index}" style="width:100%;min-height:200px;font-family:ui-monospace,Consolas,monospace;font-size:13px;padding:10px;border:1px solid var(--line);border-radius:10px" ${done ? "disabled" : ""}>${esc(value)}</textarea>`;
+          input = `<textarea id="q${index}" spellcheck="false" style="width:100%;min-height:240px;font-family:ui-monospace,Consolas,monospace;font-size:13px;padding:10px;border:1px solid var(--line);border-radius:10px" ${done ? "disabled" : ""}>${esc(value)}</textarea>`;
         } else if (q.type === "choice") {
           input = (q.options || []).map((opt, i) => {
             const letter = String.fromCharCode(65 + i);
-            return `<label style="display:block;margin:6px 0"><input type="radio" name="q${index}" value="${letter}" ${String(value).toUpperCase() === letter ? "checked" : ""} ${done ? "disabled" : ""} /> ${esc(opt)}</label>`;
+            return `<label style="display:block;margin:8px 0"><input type="radio" name="q${index}" value="${letter}" ${String(value).toUpperCase() === letter ? "checked" : ""} ${done ? "disabled" : ""} /> ${esc(opt)}</label>`;
           }).join("");
         } else if (q.type === "multi") {
           const chosen = String(value).toUpperCase().split(",");
           input = (q.options || []).map((opt, i) => {
             const letter = String.fromCharCode(65 + i);
-            return `<label style="display:block;margin:6px 0"><input type="checkbox" name="q${index}" value="${letter}" ${chosen.includes(letter) ? "checked" : ""} ${done ? "disabled" : ""} /> ${esc(opt)}</label>`;
+            return `<label style="display:block;margin:8px 0"><input type="checkbox" name="q${index}" value="${letter}" ${chosen.includes(letter) ? "checked" : ""} ${done ? "disabled" : ""} /> ${esc(opt)}</label>`;
           }).join("") + `<p class="muted">多选题：少选/多选都算错</p>`;
         } else {
           input = `<input id="q${index}" value="${esc(value)}" ${done ? "disabled" : ""} style="width:100%;padding:10px;border:1px solid var(--line);border-radius:9px" />`;
         }
-        const result = done && submission.details ? submission.details[index] : null;
-        return `<div class="card">
-          <p class="muted">第 ${index + 1} 题 · ${q.type}</p>
-          <h3>${esc(q.title || "")}</h3>
-          <p style="white-space:pre-wrap">${esc(q.stem)}</p>
-          ${q.type === "code" ? `<p class="chip">Python</p>` : ""}
+        return `<div class="card q-card">
+          <div class="q-head"><span class="q-no">${index + 1}</span>
+            <span class="chip">${typeName(q.type)}</span>
+            ${q.type === "code" ? `<span class="chip">Python</span>` : ""}
+            ${q.difficulty ? `<span class="muted">难度 ${q.difficulty}</span>` : ""}
+          </div>
+          ${q.title ? `<h3 style="margin:4px 0 6px">${esc(q.title)}</h3>` : ""}
+          <div class="q-stem">${esc(q.stem || "")}</div>
           ${q.attachment_url ? (q.attachment_type === "image"
             ? `<p><img src="${q.attachment_url}" alt="${esc(q.attachment_name || "")}" style="max-width:100%;border-radius:10px;border:1px solid var(--line)" /></p>`
             : `<p><a class="btn" href="${q.attachment_url}" target="_blank" rel="noopener">打开附件：${esc(q.attachment_name || "")}</a></p>`) : ""}
-          ${input}
-          ${result ? `<p class="${result.pending ? "muted" : result.ok ? "tag-pass" : "tag-fail"}">
-            ${result.pending ? "待老师批改" : (result.ok ? "正确" : "错误")}
-            ${result.score !== undefined ? ` · ${Math.round((result.score || 0) * 100)}%` : ""}
-            ${result.feedback ? ` · ${esc(result.feedback)}` : ""}</p>` : ""}
+          <div style="margin-top:10px">${input}</div>
+          ${detail ? `<p class="${detail.pending ? "muted" : detail.ok ? "tag-pass" : "tag-fail"}" style="margin-bottom:0">
+            ${detail.pending ? "待老师批改" : detail.ok ? "正确" : "错误"}
+            ${detail.score !== undefined ? ` · ${Math.round((detail.score || 0) * 100)}%` : ""}
+            ${detail.feedback ? ` · ${esc(detail.feedback)}` : ""}</p>` : ""}
         </div>`;
       }).join("");
 
-      if (!done && role !== "teacher") {
-        html += `<div class="card"><button class="btn primary" id="submit-exam">交卷</button></div>`;
+      if (done) {
+        html += `<div class="card"><h2>本次结果</h2>
+          <p>${submission.status === "pending" ? "简答题待老师批改，当前为自动部分得分。" : "已批改完成。"}</p>
+          <p class="muted">得分 ${percent}% · 正确 ${details.filter((d) => d.ok).length}/${total}</p>
+          <p><a class="btn" href="/class">返回我的课程</a></p></div>`;
+      } else if (role !== "teacher") {
+        html += `<div class="exam-actions"><div class="wrap">
+          <span class="draft-tip" id="draft-tip"></span>
+          <span class="muted" id="answered-tip">已答 ${answered}/${total}</span>
+          <button class="btn primary" id="submit-exam">交卷</button>
+        </div></div>`;
       }
+      html += `</div>`;
       $("#page").innerHTML = html;
       CME.typeset($("#page"));
-      if (!done && role !== "teacher") $("#submit-exam").onclick = submitExam;
+      if (done) return;
+      if (role !== "teacher") {
+        $("#submit-exam").onclick = () => submitExam(false);
+        $("#page").addEventListener("input", updateProgress);
+        $("#page").addEventListener("change", updateProgress);
+      }
+    }
+
+    function updateProgress() {
+      if (isDone()) return;
+      const total = paper.length;
+      const answers = answersArray();
+      const answered = answers.filter((a) => String(a || "").trim()).length;
+      const bar = $("#progress-bar");
+      if (bar) bar.style.width = (total ? (answered / total) * 100 : 0) + "%";
+      const tip = $("#answered-tip");
+      if (tip) tip.textContent = `已答 ${answered}/${total}`;
+      scheduleDraft();
     }
 
     function answersArray() {
       return (paper || []).map((q, index) => {
         if (q.type === "choice") return document.querySelector(`input[name="q${index}"]:checked`)?.value || "";
-        if (q.type === "multi") {
-          return Array.from(document.querySelectorAll(`input[name="q${index}"]:checked`)).map((el) => el.value).join(",");
-        }
+        if (q.type === "multi") return Array.from(document.querySelectorAll(`input[name="q${index}"]:checked`)).map((el) => el.value).join(",");
         return document.getElementById(`q${index}`)?.value || "";
       });
     }
 
-    async function submitExam(auto) {
-      if (submitted) return;
-      if (!auto && !confirm("确认交卷？交卷后不能修改。")) return;
-      submitted = true;
+    async function saveDraft() {
+      if (submitted || role === "teacher" || !assignment) return;
       try {
+        await api(`/api/edu/exams/${examId}/draft`, { method: "POST", body: { answers: answersArray() } });
+        const tip = $("#draft-tip");
+        if (tip) tip.textContent = "草稿已保存";
+      } catch (err) { /* 自动保存失败不打扰 */ }
+    }
+
+    function scheduleDraft() {
+      clearTimeout(draftId);
+      draftId = setTimeout(saveDraft, 1200);
+    }
+
+    async function submitExam(auto) {
+      if (submitting || submitted) return;
+      if (!auto && !confirm("确认交卷？交卷后不能修改。")) return;
+      submitting = true;
+      try {
+        await saveDraft();
         const data = await api(`/api/edu/exams/${examId}/submit`, {
           method: "POST", body: { answers: answersArray() },
         });
-        CME.toast(`交卷成功，得分 ${Math.round(data.score * 100)}%`);
+        submitted = true;
+        CME.toast(data.forced ? "时间到，已自动交卷" : `交卷成功，得分 ${Math.round((data.score || 0) * 100)}%`);
         await load();
       } catch (err) {
-        submitted = false;
+        submitting = false;
         CME.toast(err.message);
+        if (auto) await load();
       }
     }
 
+    function applyAntiCheat() {
+      if (role === "teacher") return;
+      if (assignment.no_paste) {
+        const block = (e) => { e.preventDefault(); CME.toast("本场考试禁止粘贴/复制"); };
+        document.querySelectorAll("textarea, input").forEach((el) => {
+          ["paste", "copy", "cut", "contextmenu", "drop"].forEach((name) => el.addEventListener(name, block));
+        });
+        document.addEventListener("paste", block, true);
+      }
+      if (assignment.warn_switch) {
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden && !submitted) {
+            switchCount += 1;
+            CME.toast(`检测到切屏（${switchCount} 次），已记录`);
+          }
+        });
+      }
+    }
+
+    function clockText(left) {
+      const m = Math.floor(left / 60);
+      const s = left % 60;
+      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+
     function startTimer() {
-      if (!assignment.duration_minutes || !submission || !submission.started_at) return;
-      deadline = submission.started_at + assignment.duration_minutes * 60;
-      const tick = () => {
-        const left = Math.max(0, Math.floor(deadline - Date.now() / 1000));
-        $("#timer").textContent = "剩余 " + String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
-        if (left <= 0 && !submitted) {
-          $("#timer").textContent = "时间到，自动交卷";
-          submitExam(true);
+      if (isDone() || role === "teacher") return;
+      const started = submission && submission.started_at;
+      let deadline = 0;
+      if (assignment.duration_minutes && started) deadline = Number(started) + assignment.duration_minutes * 60;
+      if (assignment.due_at) deadline = deadline ? Math.min(deadline, Number(assignment.due_at)) : Number(assignment.due_at);
+      if (!deadline) return;
+      clearInterval(timerId);
+      const tick = async () => {
+        const left = Math.floor(deadline - Date.now() / 1000);
+        const timer = $("#timer");
+        if (timer) {
+          timer.textContent = left > 0 ? "剩余 " + clockText(left) : "时间到";
+          timer.classList.toggle("warn", left <= 60);
+        }
+        if (left <= 0) {
+          clearInterval(timerId);
+          if (!submitted && !submitting) await submitExam(true);
         }
       };
       tick();
-      setInterval(tick, 1000);
+      timerId = setInterval(tick, 1000);
+      autosaveId = setInterval(saveDraft, 5000);
     }
 
     async function load() {
       try {
         const me = await api("/api/auth/me", { noRedirect: true });
-        $("#who") || null;
-        const data = await api(`/api/edu/exams/${examId}`);
+        if (me && me.user) $("#who") && ($("#who").textContent = me.user.name);
+        let data = await api(`/api/edu/exams/${examId}`);
         assignment = data.assignment;
         paper = data.questions || [];
         submission = data.submission || null;
         role = data.my_role;
-        if (me && me.user) $("#who").textContent = me.user.name;
-        if (role !== "teacher" && (!submission || submission.status !== "submitted")) {
+        if (role !== "teacher" && (!submission || submission.status === "doing")) {
           const started = await api(`/api/edu/exams/${examId}/start`, { method: "POST", body: {} });
-          if (!submission) submission = { started_at: started.started_at, answers: [], status: "doing" };
-          else submission.started_at = started.started_at;
+          if (started.forced) {
+            data = await api(`/api/edu/exams/${examId}`);
+            assignment = data.assignment; paper = data.questions || [];
+            submission = data.submission || null; role = data.my_role;
+          } else if (!submission) {
+            submission = { started_at: started.started_at, answers: [], status: "doing" };
+          } else {
+            submission.started_at = started.started_at;
+          }
         }
         render();
+        applyAntiCheat();
         startTimer();
+        if (submission && submission.status === "doing") {
+          const startedAt = Number(submission.started_at || 0);
+          const duration = Number(assignment.duration_minutes || 0);
+          const due = Number(assignment.due_at || 0);
+          let deadline = startedAt && duration ? startedAt + duration * 60 : 0;
+          if (due) deadline = deadline ? Math.min(deadline, due) : due;
+          if (deadline && Date.now() / 1000 > deadline) await submitExam(true);
+        }
       } catch (err) {
-        $("#page").innerHTML = `<div class="card">加载失败：${esc(err.message)}
-          <p><a class="btn" href="/class">返回我的课程</a></p></div>`;
+        $("#page").innerHTML = `<div class="wrap"><div class="card">加载失败：${esc(err.message)}
+          <p><a class="btn" href="/class">返回我的课程</a></p></div></div>`;
       }
     }
+
+    window.addEventListener("beforeunload", () => {
+      if (submitted || role === "teacher" || !assignment) return;
+      try {
+        const blob = new Blob([JSON.stringify({ answers: answersArray() })], { type: "application/json" });
+        navigator.sendBeacon(`/api/edu/exams/${examId}/draft`, blob);
+      } catch (e) {}
+    });
+
     load();
   </script>
 </body>

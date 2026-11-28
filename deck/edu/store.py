@@ -131,6 +131,8 @@ class EduStore:
             ("status", "TEXT DEFAULT 'published'"),
             ("ai_grade", "INTEGER DEFAULT 0"),
             ("ai_strictness", "INTEGER DEFAULT 3"),
+            ("no_paste", "INTEGER DEFAULT 0"),
+            ("warn_switch", "INTEGER DEFAULT 0"),
         ):
             if name not in asg_cols:
                 conn.execute(f"ALTER TABLE assignments ADD COLUMN {name} {ddl}")
@@ -807,23 +809,27 @@ class EduStore:
                           description: str = "", questions: list | None = None,
                           kind: str = "homework", duration_minutes: int = 0,
                           start_at: float | None = None,
-                          ai_grade: bool = False, ai_strictness: int = 3) -> dict:
+                          ai_grade: bool = False, ai_strictness: int = 3,
+                          no_paste: bool = False, warn_switch: bool = False) -> dict:
         ids = [int(x) for x in exercise_ids if str(x).isdigit()]
         with self.conn() as conn:
             cur = conn.execute(
                 "INSERT INTO assignments(class_id, title, exercise_ids, due_at, created_by, created_at,"
                 " description, questions, kind, duration_minutes, start_at, status,"
-                " ai_grade, ai_strictness) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                " ai_grade, ai_strictness, no_paste, warn_switch)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (class_id, title, _dumps(ids), due_at, created_by, _now(), description or "",
                  _dumps(questions or []), kind, int(duration_minutes or 0), start_at, "published",
-                 1 if ai_grade else 0, int(ai_strictness or 3)),
+                 1 if ai_grade else 0, int(ai_strictness or 3),
+                 1 if no_paste else 0, 1 if warn_switch else 0),
             )
             return {"id": int(cur.lastrowid), "class_id": class_id, "title": title,
                     "exercise_ids": ids, "due_at": due_at, "description": description or "",
                     "questions": questions or [], "kind": kind,
                     "duration_minutes": int(duration_minutes or 0),
                     "start_at": start_at, "status": "published",
-                    "ai_grade": bool(ai_grade), "ai_strictness": int(ai_strictness or 3)}
+                    "ai_grade": bool(ai_grade), "ai_strictness": int(ai_strictness or 3),
+                    "no_paste": bool(no_paste), "warn_switch": bool(warn_switch)}
 
     def start_exam(self, assignment_id: int, user_id: int) -> dict:
         with self.conn() as conn:
@@ -864,6 +870,14 @@ class EduStore:
                 "details = excluded.details, score = excluded.score, status = excluded.status",
                 (assignment_id, user_id, _now(), _now(), _dumps(answers), _dumps(details or []),
                  score, status),
+            )
+
+    def save_exam_draft(self, assignment_id: int, user_id: int, answers: list) -> None:
+        with self.conn() as conn:
+            conn.execute(
+                "UPDATE exam_submissions SET answers = ? "
+                "WHERE assignment_id = ? AND user_id = ? AND status = 'doing'",
+                (_dumps(answers), assignment_id, user_id),
             )
 
     def update_exam_grading(self, assignment_id: int, user_id: int, details: list,

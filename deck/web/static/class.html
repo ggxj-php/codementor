@@ -113,6 +113,10 @@
             </select>
             <span class="muted">关闭则简答题等老师手动批改</span>
           </div>
+          <div class="row" style="margin-bottom:8px;align-items:center">
+            <label class="muted"><input type="checkbox" id="asg-nopaste" /> 禁止粘贴/复制</label>
+            <label class="muted"><input type="checkbox" id="asg-warnswitch" /> 切屏提醒</label>
+          </div>
           <textarea id="asg-desc" placeholder="作业说明（可选）：想发点新内容、阅读材料、讨论题，写在这里" style="width:100%;min-height:70px;padding:9px;border:1px solid var(--line);border-radius:9px;margin-bottom:8px"></textarea>
           <div id="asg-exercises" class="muted">加载题目中…</div>
           <div id="custom-questions" style="margin-top:8px"></div>
@@ -187,6 +191,8 @@
           duration_minutes: Number($("#asg-duration").value) || 0,
           ai_grade: $("#asg-ai").checked,
           ai_strictness: Number($("#asg-strictness").value),
+          no_paste: $("#asg-nopaste").checked,
+          warn_switch: $("#asg-warnswitch").checked,
         }});
         toast("作业已发布"); loadDetail();
       } catch (err) { toast(err.message); }
