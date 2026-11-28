@@ -135,6 +135,8 @@
       } else {
         $("#answer-area").innerHTML = `<input id="fill" placeholder="输入答案" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:9px" />`;
       }
+      CME.typeset($("#ex-stem"));
+      CME.typeset($("#answer-area"));
     }
 
     function currentAnswer() {

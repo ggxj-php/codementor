@@ -208,6 +208,7 @@
           ${ex.starter_code ? `<pre style="white-space:pre-wrap;background:#f4f6fb;padding:8px;border-radius:8px">${esc(ex.starter_code)}</pre>` : ""}
           ${tests}`;
         $("#q-detail-modal").hidden = false;
+        CME.typeset($("#q-detail-body"));
       } catch (err) { toast(err.message); }
     }
 
