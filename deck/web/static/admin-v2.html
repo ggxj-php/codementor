@@ -393,33 +393,60 @@
         }, timeout: 0 });
         aiQuestion = data.question;
         const typeLabel = {choice:"单选",multi:"多选",fill:"填空",analysis:"简答",code:"编程"}[qtype] || qtype;
+        const stripPrefix = (opt) => String(opt || "").replace(/^\s*[A-Za-z][.、)]\s*/, "");
         const optionsHtml = (aiQuestion.options || []).length
-          ? `<div style="margin:8px 0">${(aiQuestion.options || []).map((opt) => `<div style="margin:4px 0">${esc(opt)}</div>`).join("")}</div>`
+          ? `<div style="margin:8px 0"><div class="muted" style="font-size:12px;margin-bottom:4px">选项（可直接修改）</div>
+              ${(aiQuestion.options || []).map((opt, i) => `<div style="display:flex;gap:6px;align-items:center;margin:4px 0">
+                <b style="width:22px">${String.fromCharCode(65 + i)}.</b>
+                <input class="ai-opt" value="${esc(stripPrefix(opt))}" style="flex:1;padding:7px;border:1px solid var(--line);border-radius:8px" />
+              </div>`).join("")}</div>`
           : "";
         const meta = qtype === "code"
           ? `题型：编程 · 样例 ${ (aiQuestion.sample_tests || []).length } 组 · 隐藏 ${ (aiQuestion.hidden_tests || []).length } 组 · 参考解已通过沙箱`
-          : `题型：${typeLabel} · 参考答案：${esc(aiQuestion.answer || "")}`;
-        $("#ai-preview").innerHTML = `<b>${esc(aiQuestion.title)}</b>
-          <p class="muted">${esc(aiQuestion.stem).replace(/\n/g, "<br>")}</p>
+          : `题型：${typeLabel} · 参考答案可修改`;
+        $("#ai-preview").innerHTML = `
+          <div style="margin:6px 0"><div class="muted" style="font-size:12px">标题</div>
+            <input id="ai-edit-title" value="${esc(aiQuestion.title || "")}" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px" /></div>
+          <div style="margin:6px 0"><div class="muted" style="font-size:12px">题面</div>
+            <textarea id="ai-edit-stem" style="width:100%;min-height:120px;padding:8px;border:1px solid var(--line);border-radius:8px">${esc(aiQuestion.stem || "")}</textarea></div>
           ${optionsHtml}
+          ${qtype !== "code" ? `<div style="margin:6px 0"><div class="muted" style="font-size:12px">参考答案${qtype === "multi" ? "（如 A,C）" : ""}</div>
+            <input id="ai-edit-answer" value="${esc(aiQuestion.answer || "")}" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:8px" /></div>` : ""}
           <p class="muted">${meta}</p>
           <button class="btn primary" id="ai-save">保存到当前章节</button>`;
         $("#ai-save").onclick = saveAiQuestion;
       } catch (err) {
-        $("#ai-preview").innerHTML = `<span class="login-hint">出题失败：${esc(err.message)}</span>`;
+        $("#ai-preview").innerHTML = `<span class="login-hint">${esc(err.message)}</span>`;
       }
     };
 
     async function saveAiQuestion() {
       if (!aiQuestion) return;
+      const type = aiQuestion.type || "code";
+      const title = $("#ai-edit-title").value.trim();
+      const stem = $("#ai-edit-stem").value.trim();
+      if (!title || !stem) return CME.toast("标题和题面不能为空");
+      let options = [];
+      let answer = "";
+      if (type === "choice" || type === "multi") {
+        options = Array.from(document.querySelectorAll("#ai-preview .ai-opt"))
+          .map((input, i) => `${String.fromCharCode(65 + i)}. ${input.value.trim()}`)
+          .filter((v) => !v.endsWith(". "));
+        answer = $("#ai-edit-answer").value.trim();
+        if (options.length < 2) return CME.toast("至少保留两个选项");
+        if (!answer) return CME.toast("请填写参考答案");
+      } else if (type !== "code") {
+        answer = $("#ai-edit-answer").value.trim();
+        if (!answer) return CME.toast("请填写参考答案");
+      }
       try {
         await api("/api/edu/admin/exercises", { method: "POST", body: {
           chapter_id: Number($("#ai-chapter").value),
-          type: aiQuestion.type || "code",
-          title: aiQuestion.title,
-          stem: aiQuestion.stem,
-          options: aiQuestion.options || [],
-          answer: aiQuestion.answer || "",
+          type,
+          title,
+          stem,
+          options,
+          answer,
           starter_code: aiQuestion.starter_code || "",
           explanation: aiQuestion.explanation || "",
           kp_tags: aiQuestion.kp_tags || [],

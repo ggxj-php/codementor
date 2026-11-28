@@ -426,14 +426,23 @@ def generate_question(topic: str, qtype: str = "choice", difficulty: int = 2,
         if llm is None:
             from ..llm import complete
 
-            raw = complete([{"role": "user", "content": prompt}], max_tokens=3000)
+            raw = complete([{"role": "user", "content": prompt}], max_tokens=4000)
         else:
-            raw = llm([{"role": "user", "content": prompt}], max_tokens=3000)
+            raw = llm([{"role": "user", "content": prompt}], max_tokens=4000)
     except Exception:                                # noqa: BLE001
         raw = ""
     data = _extract_json(clean_llm_text(raw))
     if not data:
         raise RuntimeError("AI 没有返回合法 JSON，请重试")
+    # 模型偶尔会把结果包在 question 下，或字段名飘
+    if isinstance(data.get("question"), dict):
+        data = data["question"]
+    if not str(data.get("title") or "").strip():
+        data["title"] = str(data.get("name") or data.get("topic") or topic)[:80]
+    if not str(data.get("stem") or "").strip():
+        data["stem"] = str(data.get("question") or data.get("content") or data.get("text") or "").strip()
+    if not str(data.get("answer") or "").strip():
+        data["answer"] = str(data.get("correct_answer") or data.get("reference_answer") or "").strip()
     if not str(data.get("title") or "").strip() or not str(data.get("stem") or "").strip():
         raise RuntimeError("AI 出题缺少标题或题面")
     if not str(data.get("answer") or "").strip():

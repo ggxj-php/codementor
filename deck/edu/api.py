@@ -462,15 +462,18 @@ def admin_generate_question(payload: GenerateQuestionRequest, request: Request):
         kb_text = ""
     qtype = payload.type if payload.type in ("code", "choice", "multi", "fill", "analysis") else "code"
     if qtype != "code":
-        try:
-            data = agents.generate_question(
-                topic, qtype=qtype, difficulty=payload.difficulty, mode=payload.mode,
-                kb_text=kb_text)
-        except Exception as exc:                     # noqa: BLE001
-            raise HTTPException(status_code=502, detail=f"AI 出题失败：{exc}") from exc
-        return {"ok": True, "question": data,
-                "validation": {"verdict": "pass", "type": qtype},
-                "kb_used": bool(kb_text)}
+        last_error = ""
+        for attempt in range(2):
+            try:
+                data = agents.generate_question(
+                    topic, qtype=qtype, difficulty=payload.difficulty, mode=payload.mode,
+                    kb_text=kb_text)
+                return {"ok": True, "question": data,
+                        "validation": {"verdict": "pass", "type": qtype},
+                        "kb_used": bool(kb_text)}
+            except Exception as exc:                 # noqa: BLE001
+                last_error = str(exc)
+        raise HTTPException(status_code=502, detail=f"AI 出题失败：{last_error}") from None
     last_error = ""
     for attempt in range(2):
         try:
