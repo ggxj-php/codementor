@@ -2,6 +2,7 @@
 
 只读、只查当前登录用户的数据；工具由 core 在每轮对话前 set_owner。
 """
+import json
 import threading
 
 from ..edu.store import get_store
@@ -55,7 +56,7 @@ def my_learning(scope="all", limit=8):
         with store.conn() as conn:
             rows = conn.execute(
                 "SELECT a.id, a.exercise_id, a.answer, a.verdict, a.error_class, "
-                "x.title, x.stem, x.type, x.kp_tags "
+                "x.title, x.stem, x.type, x.options, x.kp_tags "
                 "FROM attempts a JOIN exercises x ON x.id = a.exercise_id "
                 "WHERE a.user_id = ? AND a.verdict != 'pass' "
                 "ORDER BY a.id DESC LIMIT ?", (uid, limit)).fetchall()
@@ -67,6 +68,12 @@ def my_learning(scope="all", limit=8):
                     f"我的答案：{_short(r['answer'], 120)}；判题：{r['verdict']}；"
                     f"错因：{r['error_class'] or '未标注'}；知识点：{r['kp_tags'] or '无'}")
                 lines.append(f"  题面：{_short(r['stem'], 260)}")
+                try:
+                    opts = json.loads(r["options"] or "[]")
+                except (ValueError, TypeError):
+                    opts = []
+                if opts:
+                    lines.append("  选项：" + " | ".join(str(o) for o in opts))
 
         # 考试/作业里做错的题（按提交详情）
         with store.conn() as conn:
@@ -90,7 +97,6 @@ def my_learning(scope="all", limit=8):
                 detail = store.get_assignment(sub["assignment_id"])
                 ex_ids = detail.get("exercise_ids") or []
                 # _loads 是 store 内部函数；这里直接 json 解析
-                import json
                 try:
                     parsed = json.loads(sub["details"] or "[]")
                 except ValueError:
@@ -112,6 +118,7 @@ def my_learning(scope="all", limit=8):
                         qtype = q.get("type") or "fill"
                         title = "简答题" if qtype in ("analysis", "short") else "自定义题"
                         stem = q.get("stem") or ""
+                        options = q.get("options") or []
                         kp = ""
                     else:
                         ex = store.get_exercise(int(ex_ids[idx]))
@@ -120,6 +127,7 @@ def my_learning(scope="all", limit=8):
                         qtype = ex.get("type")
                         title = ex.get("title") or f"#{ex_ids[idx]}"
                         stem = ex.get("stem") or ""
+                        options = ex.get("options") or []
                         kp = ex.get("kp_tags") or ""
                     # 简答题即使得分高也展示：学生常想让助教看“为什么扣了 5 分”
                     if d.get("ok") and qtype not in ("analysis", "short") and not d.get("pending"):
@@ -133,6 +141,8 @@ def my_learning(scope="all", limit=8):
                     if d.get("feedback"):
                         lines.append(f"    评语：{_short(d.get('feedback'), 180)}")
                     lines.append(f"    题面：{_short(stem, 240)}")
+                    if options:
+                        lines.append("    选项：" + " | ".join(str(o) for o in options))
 
     if scope in ("all", "assignments"):
         with store.conn() as conn:
