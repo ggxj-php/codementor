@@ -160,9 +160,12 @@ def enabled_groups():
     from .. import settings
 
     saved = settings.tool_groups()
-    groups = set(TOOL_GROUPS) if saved is None else {g for g in saved if g in TOOL_GROUPS}
-    # 个人学习数据是只读能力，新增后必须始终可用，避免旧后台配置把它关掉
-    groups.add("learning")
+    if saved is None:
+        return set(TOOL_GROUPS)
+    groups = {g for g in saved if g in TOOL_GROUPS}
+    # 旧后台配置里还没有 learning 组：只要不是“全关”，就补上这个只读能力
+    if groups and "learning" not in groups:
+        groups.add("learning")
     return groups
 
 

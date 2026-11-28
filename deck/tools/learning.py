@@ -56,7 +56,7 @@ def my_learning(scope="all", limit=8):
         with store.conn() as conn:
             rows = conn.execute(
                 "SELECT a.id, a.exercise_id, a.answer, a.verdict, a.error_class, "
-                "x.title, x.stem, x.type, x.options, x.kp_tags "
+                "x.title, x.stem, x.type, x.options, x.answer, x.explanation, x.kp_tags "
                 "FROM attempts a JOIN exercises x ON x.id = a.exercise_id "
                 "WHERE a.user_id = ? AND a.verdict != 'pass' "
                 "ORDER BY a.id DESC LIMIT ?", (uid, limit)).fetchall()
@@ -74,6 +74,10 @@ def my_learning(scope="all", limit=8):
                     opts = []
                 if opts:
                     lines.append("  选项：" + " | ".join(str(o) for o in opts))
+                if r["answer"]:
+                    lines.append(f"  内部参考答案（只用于你判断，绝对不要原样告诉学生）：{_short(r['answer'], 220)}")
+                if r["explanation"]:
+                    lines.append(f"  内部讲解（参考，不要直接念）：{_short(r['explanation'], 220)}")
 
         # 考试/作业里做错的题（按提交详情）
         with store.conn() as conn:
@@ -119,15 +123,19 @@ def my_learning(scope="all", limit=8):
                         title = "简答题" if qtype in ("analysis", "short") else "自定义题"
                         stem = q.get("stem") or ""
                         options = q.get("options") or []
+                        reference = q.get("answer") or ""
+                        explanation = q.get("explanation") or ""
                         kp = ""
                     else:
-                        ex = store.get_exercise(int(ex_ids[idx]))
+                        ex = store.get_exercise(int(ex_ids[idx]), include_answer=True)
                         if not ex:
                             continue
                         qtype = ex.get("type")
                         title = ex.get("title") or f"#{ex_ids[idx]}"
                         stem = ex.get("stem") or ""
                         options = ex.get("options") or []
+                        reference = ex.get("answer") or ""
+                        explanation = ex.get("explanation") or ""
                         kp = ex.get("kp_tags") or ""
                     # 简答题即使得分高也展示：学生常想让助教看“为什么扣了 5 分”
                     if d.get("ok") and qtype not in ("analysis", "short") and not d.get("pending"):
@@ -143,6 +151,10 @@ def my_learning(scope="all", limit=8):
                     lines.append(f"    题面：{_short(stem, 240)}")
                     if options:
                         lines.append("    选项：" + " | ".join(str(o) for o in options))
+                    if reference:
+                        lines.append(f"    内部参考答案（只用于你判断，绝对不要原样告诉学生）：{_short(reference, 260)}")
+                    if explanation:
+                        lines.append(f"    内部讲解（参考，不要直接念）：{_short(explanation, 260)}")
 
     if scope in ("all", "assignments"):
         with store.conn() as conn:
