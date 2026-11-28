@@ -306,7 +306,7 @@ def generate_code_question(topic: str, difficulty: int = 2, mode: str = "origina
         "adapted": "改编经典题（可以借鉴思路，但题面、数据和用例必须重写，不能逐字复制）",
         "kb": "基于给定讲义/知识库内容出题",
     }.get(mode, "原创题")
-    prompt = f"""你是计算机课程的出题老师。请出 1 道 {language} 编程题。
+    prompt = rf"""你是计算机课程的出题老师。请出 1 道 {language} 编程题。
 出题范围（必须严格遵守，不要出到其他章节/课程的知识点）：{scope or "未指定，围绕主题"}
 要求：
 - 题型：code（标准输入/标准输出，学生写完整程序，不能只写函数）
@@ -316,6 +316,7 @@ def generate_code_question(topic: str, difficulty: int = 2, mode: str = "origina
 - 必须给出 1~2 个 sample_tests 和 3~5 个 hidden_tests，输入输出都是字符串；隐藏用例要覆盖边界。
 - 必须给出 reference_solution（完整可运行的 Python 程序），它必须能通过所有用例。
 - 题面要写清楚输入格式、输出格式、样例。
+- 题面里的数学表达式用 LaTeX 行内公式，例如 \(2^n\)，不要写纯文本上下标。
 - 不要调用工具；不要输出 <tool_call>/<tool_search> 等标签。
 - 只输出一个 JSON 对象，不要 Markdown 代码围栏，不要额外解释。字段：
 {{"title": "...", "stem": "...", "starter_code": "...", "sample_tests": [{{"input": "...", "expected": "..."}}], "hidden_tests": [{{"input": "...", "expected": "..."}}], "reference_solution": "...", "explanation": "...", "kp_tags": ["..."]}}

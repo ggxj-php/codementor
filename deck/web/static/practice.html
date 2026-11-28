@@ -79,7 +79,7 @@
 
   <script src="/static/edu.js"></script>
   <script>
-    const { $, $$, api, esc, chat, toast } = CME;
+    const { $, $$, api, esc, chat, toast, mathify } = CME;
     const exerciseId = Number(location.pathname.split("/").pop());
     let exercise = null;
     let startedAt = Date.now();
@@ -107,7 +107,7 @@
       $("#ex-meta").textContent = `第 ${exercise.id} 题 · ${typeName}${lang} · 难度 ${exercise.difficulty || "-"} · 出处 ${exercise.source_ref || ""}`;
       $("#ex-title").textContent = exercise.title;
       $("#ex-kps").innerHTML = (exercise.kp_tags || []).map((k) => `<span class="chip">${esc(k)}</span>`).join("");
-      $("#ex-stem").textContent = exercise.stem || "";
+      $("#ex-stem").innerHTML = esc(mathify(exercise.stem || "")).replace(/\n/g, "<br>");
       const attach = $("#ex-attachment");
       if (exercise.attachment_url) {
         attach.innerHTML = exercise.attachment_type === "image"
@@ -127,10 +127,10 @@
         $("#run-btn").style.display = "";
       } else if (exercise.type === "choice") {
         $("#answer-area").innerHTML = (exercise.options || []).map((opt, i) =>
-          `<label style="display:block;margin:6px 0"><input type="radio" name="opt" value="${String.fromCharCode(65 + i)}" /> ${esc(opt)}</label>`).join("");
+          `<label style="display:block;margin:6px 0"><input type="radio" name="opt" value="${String.fromCharCode(65 + i)}" /> ${esc(mathify(opt))}</label>`).join("");
       } else if (exercise.type === "multi") {
         $("#answer-area").innerHTML = (exercise.options || []).map((opt, i) =>
-          `<label style="display:block;margin:6px 0"><input type="checkbox" name="opt" value="${String.fromCharCode(65 + i)}" /> ${esc(opt)}</label>`).join("")
+          `<label style="display:block;margin:6px 0"><input type="checkbox" name="opt" value="${String.fromCharCode(65 + i)}" /> ${esc(mathify(opt))}</label>`).join("")
           + `<p class="muted">多选题：选全且不多选才算对</p>`;
       } else {
         $("#answer-area").innerHTML = `<input id="fill" placeholder="输入答案" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:9px" />`;

@@ -47,7 +47,7 @@
   <div class="wrap" id="page"><div class="card"><p class="muted">加载中…</p></div></div>
   <script src="/static/edu.js"></script>
   <script>
-    const { $, api, esc } = CME;
+    const { $, api, esc, mathify } = CME;
     const examId = Number(location.pathname.split("/").pop());
     let paper = [], assignment = null, submission = null, role = "student";
     let submitted = false, submitting = false, timerId = null, draftId = null, autosaveId = null, switchCount = 0;
@@ -110,13 +110,13 @@
         } else if (q.type === "choice") {
           input = (q.options || []).map((opt, i) => {
             const letter = String.fromCharCode(65 + i);
-            return `<label style="display:block;margin:8px 0"><input type="radio" name="q${index}" value="${letter}" ${String(value).toUpperCase() === letter ? "checked" : ""} ${done ? "disabled" : ""} /> ${esc(opt)}</label>`;
+            return `<label style="display:block;margin:8px 0"><input type="radio" name="q${index}" value="${letter}" ${String(value).toUpperCase() === letter ? "checked" : ""} ${done ? "disabled" : ""} /> ${esc(mathify(opt))}</label>`;
           }).join("");
         } else if (q.type === "multi") {
           const chosen = String(value).toUpperCase().split(",");
           input = (q.options || []).map((opt, i) => {
             const letter = String.fromCharCode(65 + i);
-            return `<label style="display:block;margin:8px 0"><input type="checkbox" name="q${index}" value="${letter}" ${chosen.includes(letter) ? "checked" : ""} ${done ? "disabled" : ""} /> ${esc(opt)}</label>`;
+            return `<label style="display:block;margin:8px 0"><input type="checkbox" name="q${index}" value="${letter}" ${chosen.includes(letter) ? "checked" : ""} ${done ? "disabled" : ""} /> ${esc(mathify(opt))}</label>`;
           }).join("") + `<p class="muted">多选题：少选/多选都算错</p>`;
         } else {
           input = `<input id="q${index}" value="${esc(value)}" ${done ? "disabled" : ""} style="width:100%;padding:10px;border:1px solid var(--line);border-radius:9px" />`;
@@ -128,7 +128,7 @@
             ${q.difficulty ? `<span class="muted">难度 ${q.difficulty}</span>` : ""}
           </div>
           ${q.title ? `<h3 style="margin:4px 0 6px">${esc(q.title)}</h3>` : ""}
-          <div class="q-stem">${esc(q.stem || "")}</div>
+          <div class="q-stem">${esc(mathify(q.stem || ""))}</div>
           ${q.attachment_url ? (q.attachment_type === "image"
             ? `<p><img src="${q.attachment_url}" alt="${esc(q.attachment_name || "")}" style="max-width:100%;border-radius:10px;border:1px solid var(--line)" /></p>`
             : `<p><a class="btn" href="${q.attachment_url}" target="_blank" rel="noopener">打开附件：${esc(q.attachment_name || "")}</a></p>`) : ""}

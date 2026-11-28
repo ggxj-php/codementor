@@ -59,7 +59,7 @@
 
   <script src="/static/edu.js"></script>
   <script>
-    const { $, api, esc, toast } = CME;
+    const { $, api, esc, toast, mathify } = CME;
     let me = null;
     let classes = [];
     let selectedId = Number(new URLSearchParams(location.search).get("id") || 0);
@@ -197,13 +197,13 @@
         const data = await api(`/api/edu/teacher/exercises/${exerciseId}`);
         const ex = data.exercise;
         const options = (ex.options || []).length
-          ? `<div style="margin:8px 0">${ex.options.map((o) => `<div>${esc(o)}</div>`).join("")}</div>` : "";
+          ? `<div style="margin:8px 0">${ex.options.map((o) => `<div>${esc(mathify(o))}</div>`).join("")}</div>` : "";
         const tests = (data.tests || []).length
           ? `<h3>测试点</h3>` + data.tests.map((t) => `<pre style="white-space:pre-wrap;background:#f4f6fb;padding:8px;border-radius:8px">${t.is_sample ? "[示例]" : "[隐藏]"} 输入：${esc(t.input)}
 期望：${esc(t.expected)}</pre>`).join("")
           : "";
         $("#q-detail-body").innerHTML = `<p><span class="chip">${typeLabel(ex.type)}</span> <b>${esc(ex.title)}</b></p>
-          <p style="white-space:pre-wrap">${esc(ex.stem)}</p>${options}
+          <p style="white-space:pre-wrap">${esc(mathify(ex.stem))}</p>${options}
           <p><b>参考答案：</b>${esc(ex.answer || "（无）")}</p>
           ${ex.starter_code ? `<pre style="white-space:pre-wrap;background:#f4f6fb;padding:8px;border-radius:8px">${esc(ex.starter_code)}</pre>` : ""}
           ${tests}`;

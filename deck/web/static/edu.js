@@ -46,6 +46,14 @@ const CME = (() => {
     return html.replace(/@@MATH(\d+)@@/g, (_, index) => math[Number(index)] || "");
   }
 
+  function mathify(text) {
+    let s = String(text == null ? "" : text);
+    // 把 (101101)_2 这类纯文本进制写法包成 MathJax 行内公式
+    s = s.replace(/(\(?[A-Za-z0-9]+\s*\))_\{?(\d+)\}?/g, (match) => `\\(${match}\\)`);
+    s = s.replace(/(?<![A-Za-z0-9_])([0-9A-Fa-f]{2,})_\{?(\d+)\}?(?![A-Za-z0-9_])/g, (match) => `\\(${match}\\)`);
+    return s;
+  }
+
   function typeset(el, tries = 0) {
     if (window.MathJax && window.MathJax.typesetPromise) {
       window.MathJax.typesetPromise(el ? [el] : undefined).catch(() => {});
@@ -122,5 +130,5 @@ const CME = (() => {
     setTimeout(() => el.remove(), 2600);
   }
 
-  return { $, $$, api, esc, setMsg, chat, toast, ensureSession, md, typeset };
+  return { $, $$, api, esc, setMsg, chat, toast, ensureSession, md, typeset, mathify };
 })();

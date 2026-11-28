@@ -27,7 +27,7 @@
   <div class="wrap" id="page"><div class="card"><p class="muted">加载中…</p></div></div>
   <script src="/static/edu.js"></script>
   <script>
-    const { $, api, esc } = CME;
+    const { $, api, esc, mathify } = CME;
     const examId = Number(location.pathname.split("/").pop().replace(/\D/g, ""));
     let paper = [], students = [], assignment = null;
 
@@ -54,7 +54,7 @@
             </div>` : "";
           return `<div style="border-top:1px solid var(--line);padding:10px 0">
             <p class="muted">第 ${index + 1} 题 · ${q.type} ${pending ? "（待批改）" : ""}</p>
-            <p style="white-space:pre-wrap">${esc(q.stem || q.title || "")}</p>
+            <p style="white-space:pre-wrap">${esc(mathify(q.stem || q.title || ""))}</p>
             <p><b>学生答案：</b></p>
             ${answerHtml(q, (stu.answers || [])[index])}
             ${detail.score !== undefined && !pending ? `<p class="${detail.ok ? "tag-pass" : "tag-fail"}">得分 ${Math.round((detail.score || 0) * 100)}% ${esc(detail.feedback || "")}</p>` : ""}
