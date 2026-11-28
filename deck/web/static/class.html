@@ -108,7 +108,13 @@
           <span class="status">${selectedId === c.id ? "当前" : "查看"}</span>
         </div>`).join("");
       box.querySelectorAll("[data-id]").forEach((el) => {
-        el.onclick = () => { selectedId = Number(el.dataset.id); loadClasses().then(loadDetail); };
+        el.onclick = () => {
+          selectedId = Number(el.dataset.id);
+          const url = new URL(location.href);
+          url.searchParams.set("id", selectedId);
+          history.replaceState(null, "", url);
+          loadClasses().then(loadDetail);
+        };
       });
     }
 
