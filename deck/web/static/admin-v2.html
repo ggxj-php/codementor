@@ -62,9 +62,16 @@
         </div>
       </div>
       <div class="card">
-        <h2>AI 出编程题（可检索知识库 / 改编 / 原创）</h2>
+        <h2>AI 出题（可检索知识库 / 改编 / 原创）</h2>
         <div class="form-grid">
           <select id="ai-chapter"></select>
+          <select id="ai-type">
+            <option value="code">编程题（Python）</option>
+            <option value="choice">单选题</option>
+            <option value="multi">多选题</option>
+            <option value="fill">填空题</option>
+            <option value="analysis">简答题</option>
+          </select>
           <input id="ai-topic" placeholder="出题主题，如 二叉树层序遍历、栈的应用" />
           <select id="ai-difficulty"><option value="1">简单</option><option value="2" selected>中等</option><option value="3">较难</option></select>
           <select id="ai-mode">
@@ -72,7 +79,7 @@
             <option value="adapted">改编经典题（不逐字复制）</option>
             <option value="kb">基于知识库/讲义</option>
           </select>
-          <button class="btn primary span2" id="ai-generate">生成编程题（AI + 沙箱验参考解）</button>
+          <button class="btn primary span2" id="ai-generate">生成题目</button>
         </div>
         <div id="ai-preview" class="muted" style="margin-top:10px"></div>
       </div>
@@ -345,13 +352,17 @@
       $("#ai-preview").innerHTML = "AI 正在出题并跑沙箱验参考解，约 20~60 秒…";
       aiQuestion = null;
       try {
+        const qtype = $("#ai-type").value;
         const data = await api("/api/edu/admin/generate_question", { method: "POST", body: {
-          topic, difficulty: Number($("#ai-difficulty").value), mode: $("#ai-mode").value,
+          topic, type: qtype, difficulty: Number($("#ai-difficulty").value), mode: $("#ai-mode").value,
         }, timeout: 0 });
         aiQuestion = data.question;
+        const meta = qtype === "code"
+          ? `样例 ${ (aiQuestion.sample_tests || []).length } 组 · 隐藏 ${ (aiQuestion.hidden_tests || []).length } 组 · 参考解已通过沙箱`
+          : "题型：" + ({choice:"单选",multi:"多选",fill:"填空",analysis:"简答"}[qtype] || qtype) + ` · 答案：${esc(aiQuestion.answer || "")}`;
         $("#ai-preview").innerHTML = `<b>${esc(aiQuestion.title)}</b>
           <p class="muted">${esc(aiQuestion.stem).replace(/\n/g, "<br>")}</p>
-          <p class="muted">样例 ${ (aiQuestion.sample_tests || []).length } 组 · 隐藏 ${ (aiQuestion.hidden_tests || []).length } 组 · 参考解已通过沙箱</p>
+          <p class="muted">${meta}</p>
           <button class="btn primary" id="ai-save">保存到当前章节</button>`;
         $("#ai-save").onclick = saveAiQuestion;
       } catch (err) {
@@ -364,15 +375,17 @@
       try {
         await api("/api/edu/admin/exercises", { method: "POST", body: {
           chapter_id: Number($("#ai-chapter").value),
-          type: "code",
+          type: aiQuestion.type || "code",
           title: aiQuestion.title,
           stem: aiQuestion.stem,
-          starter_code: aiQuestion.starter_code,
-          explanation: aiQuestion.explanation,
-          kp_tags: aiQuestion.kp_tags,
-          difficulty: aiQuestion.difficulty,
-          sample_tests: aiQuestion.sample_tests,
-          hidden_tests: aiQuestion.hidden_tests,
+          options: aiQuestion.options || [],
+          answer: aiQuestion.answer || "",
+          starter_code: aiQuestion.starter_code || "",
+          explanation: aiQuestion.explanation || "",
+          kp_tags: aiQuestion.kp_tags || [],
+          difficulty: aiQuestion.difficulty || 2,
+          sample_tests: aiQuestion.sample_tests || [],
+          hidden_tests: aiQuestion.hidden_tests || [],
         }});
         CME.toast("编程题已保存，可在发布作业时勾选");
         aiQuestion = null;

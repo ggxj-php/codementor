@@ -385,3 +385,70 @@ def grade_short_answer(question: str, reference: str, answer: str,
     score = round(min(0.8, 0.2 + ratio * 0.6), 2)
     return {"score": score, "feedback": "AI 评分不可用，按关键词重合度给的参考分，建议老师复核",
             "ai": False}
+
+
+def generate_question(topic: str, qtype: str = "choice", difficulty: int = 2,
+                      mode: str = "original", kb_text: str = "", llm=None) -> dict:
+    """AI 出非编程题：单选/多选/填空/简答。"""
+    qtype = qtype if qtype in ("choice", "multi", "fill", "analysis") else "choice"
+    type_text = {
+        "choice": "单选题（4 个选项，答案是单个字母 A/B/C/D）",
+        "multi": "多选题（4 个选项，答案至少 2 个字母，如 A,C）",
+        "fill": "填空题（答案是简短文本）",
+        "analysis": "简答题（给参考答案，按要点评分）",
+    }[qtype]
+    mode_text = {
+        "original": "原创题",
+        "adapted": "改编经典题（不能逐字复制）",
+        "kb": "基于给定讲义/知识库内容出题",
+    }.get(mode, "原创题")
+    fields = {
+        "choice": '"title": "...", "stem": "...", "options": ["A. ...", "B. ...", "C. ...", "D. ..."], "answer": "A", "explanation": "...", "kp_tags": ["..."]',
+        "multi": '"title": "...", "stem": "...", "options": ["A. ...", "B. ...", "C. ...", "D. ..."], "answer": "A,C", "explanation": "...", "kp_tags": ["..."]',
+        "fill": '"title": "...", "stem": "...", "answer": "标准答案", "explanation": "...", "kp_tags": ["..."]',
+        "analysis": '"title": "...", "stem": "...", "answer": "参考答案/评分要点", "explanation": "...", "kp_tags": ["..."]',
+    }[qtype]
+    prompt = f"""你是计算机课程的出题老师。请出 1 道{type_text}。
+主题：{topic}
+难度：{difficulty}（1~3）
+形式：{mode_text}
+要求：
+- 题面写清楚，必要时给样例。
+- 答案必须明确；简答题给评分要点。
+- 不要调用工具，不要输出 <tool_call>/<tool_search> 标签。
+- 只输出一个 JSON 对象，不要 Markdown 代码围栏：
+{{{fields}}}
+"""
+    if kb_text:
+        prompt += "\n可参考的讲义内容（只作素材，不要整段照抄）：\n" + kb_text[:2500]
+    raw = ""
+    try:
+        if llm is None:
+            from ..llm import complete
+
+            raw = complete([{"role": "user", "content": prompt}], max_tokens=3000)
+        else:
+            raw = llm([{"role": "user", "content": prompt}], max_tokens=3000)
+    except Exception:                                # noqa: BLE001
+        raw = ""
+    data = _extract_json(clean_llm_text(raw))
+    if not data:
+        raise RuntimeError("AI 没有返回合法 JSON，请重试")
+    if not str(data.get("title") or "").strip() or not str(data.get("stem") or "").strip():
+        raise RuntimeError("AI 出题缺少标题或题面")
+    if not str(data.get("answer") or "").strip():
+        raise RuntimeError("AI 出题缺少答案")
+    if qtype in ("choice", "multi"):
+        options = [str(x).strip() for x in (data.get("options") or []) if str(x).strip()]
+        if len(options) < 2:
+            raise RuntimeError("选择题选项不足")
+        data["options"] = options
+        letters = [c for c in str(data.get("answer") or "").upper() if c.isalpha()]
+        if qtype == "choice" and len(letters) != 1:
+            raise RuntimeError("单选题答案必须是单个字母")
+        if qtype == "multi" and len(letters) < 2:
+            raise RuntimeError("多选题答案至少两个字母")
+    data["type"] = qtype
+    data["difficulty"] = int(data.get("difficulty") or difficulty)
+    data.setdefault("kp_tags", [topic])
+    return data

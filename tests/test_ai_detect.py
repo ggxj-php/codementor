@@ -61,3 +61,15 @@ def test_llm_failure_falls_back_to_rules():
     result = score_code_llm(AI, llm=broken)
     assert result["method"] == "rules"
     assert result["ai_used"] is False
+
+
+def test_generate_non_code_question_with_fake_llm():
+    from deck.edu.agents import generate_question
+
+    fake = ('{"title":"栈的特点","stem":"栈是什么？","options":["A. 先进先出",'
+            '"B. 后进先出","C. 随机","D. 无序"],"answer":"B",'
+            '"explanation":"栈后进先出","kp_tags":["栈"]}')
+    question = generate_question("栈", qtype="choice", llm=lambda *a, **k: fake)
+    assert question["type"] == "choice"
+    assert question["answer"] == "B"
+    assert len(question["options"]) == 4
