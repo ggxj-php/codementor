@@ -525,6 +525,8 @@
     };
 
     let aiBatch = [];
+    let batchCancelled = false;
+    const activeTypes = new Set();
     const expandedChapters = new Set();
     const AI_TYPES = { choice: "单选题", multi: "多选题", fill: "填空题", analysis: "简答题", code: "编程题" };
 
@@ -538,6 +540,16 @@
       };
     }
 
+    function renderBatchProgress(done, total) {
+      const active = Array.from(activeTypes).map((t) => AI_TYPES[t] || t).join("、");
+      $("#ai-preview").innerHTML = `批量生成中… ${done}/${total}${active ? ` · 正在生成：${esc(active)}` : ""}（编程题较慢）<br>
+        <button class="btn" id="ai-cancel" style="padding:4px 10px;font-size:12px;margin-top:6px">停止继续生成</button>`;
+      $("#ai-cancel").onclick = () => {
+        batchCancelled = true;
+        $("#ai-preview").innerHTML = "正在停止，等待当前请求结束…";
+      };
+    }
+
     $("#ai-generate").onclick = async () => {
       const chapterId = Number($("#ai-chapter").value);
       if (!chapterId) return CME.toast("先选章节");
@@ -546,21 +558,28 @@
       if (!total) return CME.toast("每种题型至少设置 1 道");
       const topic = $("#ai-topic").value.trim() || "本章重点知识点";
       aiBatch = [];
+      batchCancelled = false;
+      activeTypes.clear();
       const failures = [];
       let done = 0;
       const jobs = [];
       for (const [type, count] of Object.entries(counts)) {
         for (let i = 0; i < count; i++) jobs.push(type);
       }
-      $("#ai-preview").innerHTML = `批量生成中… 0/${total}（最多 2 道并行，失败自动重试）`;
+      renderBatchProgress(0, total);
       let cursor = 0;
       const worker = async () => {
-        while (cursor < jobs.length) {
+        while (!batchCancelled && cursor < jobs.length) {
           const type = jobs[cursor++];
+          activeTypes.add(type);
+          renderBatchProgress(done, total);
           let lastErr = "";
           for (let attempt = 0; attempt < 3; attempt++) {
+            if (batchCancelled) break;
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 150000);
             try {
-              const data = await api("/api/edu/admin/generate_question", { method: "POST", body: {
+              const data = await api("/api/edu/admin/generate_question", { method: "POST", signal: controller.signal, body: {
                 topic, type, chapter_id: chapterId,
                 difficulty: Number($("#ai-difficulty").value), mode: $("#ai-mode").value,
               }});
@@ -570,25 +589,29 @@
               lastErr = "";
               break;
             } catch (err) {
-              lastErr = err.message;
+              lastErr = err.name === "AbortError" ? "生成超时（150 秒）" : err.message;
               await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+            } finally {
+              clearTimeout(timer);
+              activeTypes.delete(type);
             }
           }
           if (lastErr) failures.push({ type, error: lastErr });
           done += 1;
-          $("#ai-preview").innerHTML = `批量生成中… ${done}/${total}`;
+          renderBatchProgress(done, total);
         }
       };
       await Promise.all([worker(), worker()]);
-      if (aiBatch.length) renderAiBatch(failures);
+      activeTypes.clear();
+      if (aiBatch.length) renderAiBatch(failures, batchCancelled);
       else {
         $("#ai-preview").innerHTML = `<span class="login-hint">AI 出题失败：${esc(failures[0]?.error || "没有返回结果")}</span>`;
       }
     };
 
-    function renderAiBatch(failures = []) {
+    function renderAiBatch(failures = [], cancelled = false) {
       if (!aiBatch.length) return;
-      $("#ai-preview").innerHTML = `<p><b>成功 ${aiBatch.length} 道</b>${failures.length ? `，失败 ${failures.length} 道（${failures.map((f) => AI_TYPES[f.type] || f.type).join("、")}），可再点一次批量生成补` : ""}</p>` +
+      $("#ai-preview").innerHTML = `<p><b>成功 ${aiBatch.length} 道</b>${cancelled ? "（已停止继续生成）" : ""}${failures.length ? `，失败 ${failures.length} 道（${failures.map((f) => AI_TYPES[f.type] || f.type).join("、")}），可再点一次批量生成补` : ""}</p>` +
         aiBatch.map((q, i) => `<div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0">
           <p style="margin:0"><span class="chip">${esc(AI_TYPES[q.type] || q.type)}</span> <b>${esc(q.title || "")}</b></p>
           <p class="muted" style="margin:4px 0 0">${esc((q.stem || "").slice(0, 140))}${(q.stem || "").length > 140 ? "…" : ""}</p>
