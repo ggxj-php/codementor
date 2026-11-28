@@ -126,10 +126,16 @@
           api("/api/edu/health"),
         ]);
         const cls = classes.classes || [];
-        const submissions = cls.reduce((sum, c) => sum + (c.total_submissions || 0), 0);
+        let submissions = 0;
+        try {
+          const overviews = await Promise.all(cls.map((c) =>
+            api(`/api/edu/teacher/classes/${c.id}/overview`).then((d) => d.overview).catch(() => ({}))));
+          submissions = overviews.reduce((sum, o) => sum + (o.submissions || 0), 0);
+        } catch (e) {}
         $("#overview-metrics").innerHTML = `
           <div><span class="muted">用户</span><b>${users.total || 0}</b></div>
           <div><span class="muted">班级</span><b>${cls.length}</b></div>
+          <div><span class="muted">提交</span><b>${submissions}</b></div>
           <div><span class="muted">课程</span><b>${content.length || "—"}</b></div>
           <div><span class="muted">服务</span><b>${Object.values(health.services || {}).filter((s) => s.ok !== false).length}/5</b></div>`;
         renderCloud(health.services, "#overview-cloud");
