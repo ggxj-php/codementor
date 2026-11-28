@@ -30,8 +30,10 @@
 
     <div class="card" id="create-card" hidden>
       <h2>创建课程</h2>
-      <p class="muted">老师创建课程、出题、发作业在管理后台完成；每门课有独立课程码，学生用课程码加入。</p>
-      <p><a class="btn primary" href="/admin">去管理后台创建课程</a></p>
+      <p class="muted">每门课有独立课程码，学生用课程码加入。</p>
+      <input id="new-course-name" placeholder="课程名称，如 数据结构与算法" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;margin-bottom:8px" />
+      <input id="new-course-desc" placeholder="一句话介绍（可选）" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;margin-bottom:8px" />
+      <button class="btn primary" id="create-course-btn">创建课程</button>
     </div>
 
     <div class="card">
@@ -56,7 +58,7 @@
       const box = $("#class-list");
       if (!classes.length) {
         box.innerHTML = me.is_admin
-          ? "还没有班级，先在上面创建一个。"
+          ? "还没有课程，先在上面创建一个。"
           : "还没有加入课程，用课程码加入。";
         return;
       }
@@ -244,6 +246,17 @@
       if (me.is_admin) {
         $("#nav-teacher").hidden = false;
         $("#create-card").hidden = false;
+        $("#create-course-btn").onclick = async () => {
+          const name = $("#new-course-name").value.trim();
+          if (!name) return toast("先填课程名称");
+          try {
+            const data = await api("/api/edu/admin/courses", { method: "POST", body: {
+              name, description: $("#new-course-desc").value.trim(),
+            }});
+            toast("课程已创建，课程码 " + (data.course.invite_code || ""));
+            location.reload();
+          } catch (err) { toast(err.message); }
+        };
       } else {
         $("#join-card").hidden = false;
         $("#join-btn").onclick = async () => {

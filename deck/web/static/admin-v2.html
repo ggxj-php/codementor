@@ -108,6 +108,14 @@
     </section>
 
     <section class="admin-panel" id="panel-classes">
+      <div class="card">
+        <h2>新建课程</h2>
+        <div class="form-grid">
+          <input id="cls-name" placeholder="课程名称，如 数据结构与算法" />
+          <input id="cls-desc" placeholder="一句话介绍（可选）" />
+          <button class="btn primary span2" id="cls-create">创建课程（自动生成课程码）</button>
+        </div>
+      </div>
       <div class="card"><h2>我的课程</h2><div id="class-list" class="muted">加载中…</div></div>
     </section>
 
@@ -207,13 +215,27 @@
       });
     }
 
+    $("#cls-create").onclick = async () => {
+      const name = $("#cls-name").value.trim();
+      if (!name) return CME.toast("先填课程名称");
+      try {
+        const data = await api("/api/edu/admin/courses", { method: "POST", body: {
+          name, description: $("#cls-desc").value.trim(),
+        }});
+        $("#cls-name").value = ""; $("#cls-desc").value = "";
+        CME.toast("课程已创建，课程码 " + (data.course.invite_code || ""));
+        loadClasses();
+        loadContent();
+      } catch (err) { CME.toast(err.message); }
+    };
+
     async function loadClasses() {
       const data = await api("/api/edu/classes/mine");
       const list = data.classes || [];
-      $("#class-list").innerHTML = list.length ? `<table><thead><tr><th>班级</th><th>学生</th><th>班级码</th><th></th></tr></thead><tbody>` +
+      $("#class-list").innerHTML = list.length ? `<table><thead><tr><th>课程</th><th>学生</th><th>课程码</th><th></th></tr></thead><tbody>` +
         list.map((c) => `<tr><td>${esc(c.name)}</td><td>${c.student_count}</td><td>${esc(c.invite_code || "")}</td>
           <td><a href="/class?id=${c.id}">管理作业</a> · <a href="/teacher">看板</a></td></tr>`).join("") +
-        "</tbody></table>" : "还没有班级，去前台 /class 创建。";
+        "</tbody></table>" : "还没有课程，用上面的表单创建。";
     }
 
     async function loadUsers() {
