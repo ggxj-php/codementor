@@ -130,8 +130,18 @@ def set_core_prompt(text):
 # ---------- 工具分组 ----------
 
 def tool_groups():
-    """后台开启的工具分组；没配过返回 None（= 全开）。"""
-    return _load()["tool_groups"]
+    """后台开启的工具分组；没配过返回 None（= 全开）。
+
+    比赛部署可以用环境变量 TAFFY_TOOL_GROUPS 限定（如 kb,code），
+    后台显式配置优先。
+    """
+    configured = _load()["tool_groups"]
+    if configured is not None:
+        return configured
+    env = os.environ.get("TAFFY_TOOL_GROUPS", "").strip()
+    if env:
+        return [g.strip() for g in env.split(",") if g.strip()]
+    return None
 
 
 def set_tool_groups(groups):

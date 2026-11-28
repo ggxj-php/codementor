@@ -1,0 +1,4 @@
+/* 比赛版聊天页的小改动：藏掉和教学无关的入口，补上回首页/学习中心 */
+.side-download, #side-issue { display: none !important; }
+.side-foot { flex-wrap: wrap; }
+.side-foot .side-link { min-width: 46%; }

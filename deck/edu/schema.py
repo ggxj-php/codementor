@@ -93,6 +93,17 @@ CREATE TABLE IF NOT EXISTS learning_events (
     ts         REAL NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS assignments (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    class_id     INTEGER NOT NULL,
+    title        TEXT NOT NULL,
+    exercise_ids TEXT NOT NULL,
+    due_at       REAL,
+    created_by   INTEGER,
+    created_at   REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_assignments_class ON assignments(class_id);
+
 CREATE TABLE IF NOT EXISTS eval_runs (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     name       TEXT,

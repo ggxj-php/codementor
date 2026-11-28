@@ -4,6 +4,7 @@
 把 `conn()` 换成 GaussDB 连接即可（见 docs/design 的迁移说明）。
 """
 import json
+import secrets
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -50,6 +51,17 @@ def _public_exercise(row) -> dict:
     }
 
 
+_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def _new_class_code(conn) -> str:
+    for _ in range(30):
+        code = "".join(secrets.choice(_CODE_ALPHABET) for _ in range(6))
+        if not conn.execute("SELECT 1 FROM classes WHERE invite_code = ?", (code,)).fetchone():
+            return code
+    raise RuntimeError("生成班级码失败")
+
+
 class EduStore:
     def __init__(self, path: str | None = None):
         self.path = str(path or config.EDU_DB_PATH)
@@ -75,7 +87,26 @@ class EduStore:
     def init(self) -> "EduStore":
         with self.conn() as conn:
             conn.executescript(SCHEMA)
+            self._migrate(conn)
         return self
+
+    @staticmethod
+    def _migrate(conn) -> None:
+        """给老库补列（SQLite 没有 IF NOT EXISTS ADD COLUMN）。"""
+        class_cols = {row["name"] for row in conn.execute("PRAGMA table_info(classes)")}
+        for name, ddl in (
+            ("invite_code", "TEXT"),
+            ("description", "TEXT"),
+            ("created_at", "REAL"),
+        ):
+            if name not in class_cols:
+                conn.execute(f"ALTER TABLE classes ADD COLUMN {name} {ddl}")
+        enroll_cols = {row["name"] for row in conn.execute("PRAGMA table_info(enrollments)")}
+        if "joined_at" not in enroll_cols:
+            conn.execute("ALTER TABLE enrollments ADD COLUMN joined_at REAL")
+        for row in conn.execute("SELECT id FROM classes WHERE invite_code IS NULL OR invite_code = ''"):
+            conn.execute("UPDATE classes SET invite_code = ? WHERE id = ?",
+                         (_new_class_code(conn), row["id"]))
 
     # ---------- 内容 ----------
 
@@ -326,19 +357,122 @@ class EduStore:
     def ensure_class(self, class_id: int, name: str, course_id: int,
                      teacher_user_id: int | None = None, term: str = "") -> None:
         with self.conn() as conn:
-            conn.execute(
-                "INSERT OR REPLACE INTO classes(id, name, course_id, teacher_user_id, term) "
-                "VALUES (?,?,?,?,?)",
-                (class_id, name, course_id, teacher_user_id, term),
+            row = conn.execute("SELECT id, invite_code FROM classes WHERE id = ?", (class_id,)).fetchone()
+            if row:
+                conn.execute(
+                    "UPDATE classes SET name=?, course_id=?, teacher_user_id=?, term=? WHERE id=?",
+                    (name, course_id, teacher_user_id, term, class_id),
+                )
+                if not row["invite_code"]:
+                    conn.execute("UPDATE classes SET invite_code=? WHERE id=?",
+                                 (_new_class_code(conn), class_id))
+            else:
+                conn.execute(
+                    "INSERT INTO classes(id, name, course_id, teacher_user_id, term, invite_code, created_at) "
+                    "VALUES (?,?,?,?,?,?,?)",
+                    (class_id, name, course_id, teacher_user_id, term, _new_class_code(conn), _now()),
+                )
+
+    def create_class(self, name: str, course_id: int, teacher_user_id: int,
+                     term: str = "", description: str = "") -> dict:
+        with self.conn() as conn:
+            code = _new_class_code(conn)
+            cur = conn.execute(
+                "INSERT INTO classes(name, course_id, teacher_user_id, term, invite_code, description, created_at) "
+                "VALUES (?,?,?,?,?,?,?)",
+                (name, course_id, teacher_user_id, term, code, description, _now()),
             )
+            return {"id": int(cur.lastrowid), "name": name, "course_id": course_id,
+                    "teacher_user_id": teacher_user_id, "term": term,
+                    "invite_code": code, "description": description}
+
+    def get_class(self, class_id: int) -> dict:
+        with self.conn() as conn:
+            row = conn.execute("SELECT * FROM classes WHERE id = ?", (class_id,)).fetchone()
+            return dict(row) if row else {}
+
+    def find_class_by_code(self, code: str) -> dict:
+        code = (code or "").strip().upper()
+        if not code:
+            return {}
+        with self.conn() as conn:
+            row = conn.execute("SELECT * FROM classes WHERE invite_code = ?", (code,)).fetchone()
+            return dict(row) if row else {}
+
+    def join_class(self, code: str, user_id: int, display_name: str = "") -> dict:
+        cls = self.find_class_by_code(code)
+        if not cls:
+            return {"ok": False, "error": "班级码不对，检查一下大小写"}
+        with self.conn() as conn:
+            exists = conn.execute(
+                "SELECT 1 FROM enrollments WHERE class_id = ? AND user_id = ?",
+                (cls["id"], user_id),
+            ).fetchone()
+            if not exists:
+                conn.execute(
+                    "INSERT INTO enrollments(class_id, user_id, role, display_name, joined_at) "
+                    "VALUES (?,?,?,?,?)",
+                    (cls["id"], user_id, "student", display_name or f"学生{user_id}", _now()),
+                )
+        return {"ok": True, "class": cls, "already": bool(exists)}
+
+    def list_my_classes(self, user_id: int) -> list:
+        with self.conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM classes WHERE teacher_user_id = ? ORDER BY id", (user_id,)
+            ).fetchall()
+            result = []
+            for row in rows:
+                item = dict(row)
+                item["my_role"] = "teacher"
+                item["student_count"] = conn.execute(
+                    "SELECT COUNT(*) AS n FROM enrollments WHERE class_id = ? AND role = 'student'",
+                    (row["id"],),
+                ).fetchone()["n"]
+                result.append(item)
+            joined = conn.execute(
+                "SELECT c.*, e.display_name, e.joined_at FROM classes c "
+                "JOIN enrollments e ON e.class_id = c.id "
+                "WHERE e.user_id = ? AND e.role = 'student' ORDER BY c.id", (user_id,)
+            ).fetchall()
+            for row in joined:
+                item = dict(row)
+                item["my_role"] = "student"
+                item["student_count"] = conn.execute(
+                    "SELECT COUNT(*) AS n FROM enrollments WHERE class_id = ? AND role = 'student'",
+                    (row["id"],),
+                ).fetchone()["n"]
+                result.append(item)
+            return result
+
+    def class_detail(self, class_id: int) -> dict:
+        cls = self.get_class(class_id)
+        if not cls:
+            return {}
+        with self.conn() as conn:
+            roster = [dict(r) for r in conn.execute(
+                "SELECT user_id, role, display_name, joined_at FROM enrollments "
+                "WHERE class_id = ? ORDER BY role DESC, user_id", (class_id,))]
+        cls["roster"] = roster
+        cls["student_count"] = sum(1 for r in roster if r["role"] == "student")
+        cls["assignments"] = self.list_assignments(class_id, user_id=0, for_teacher=True)
+        return cls
+
+    def remove_student(self, class_id: int, user_id: int) -> bool:
+        with self.conn() as conn:
+            cur = conn.execute(
+                "DELETE FROM enrollments WHERE class_id = ? AND user_id = ? AND role = 'student'",
+                (class_id, user_id),
+            )
+            return cur.rowcount > 0
 
     def enroll(self, class_id: int, user_id: int, role: str = "student",
                display_name: str = "") -> None:
         with self.conn() as conn:
             conn.execute(
-                "INSERT OR REPLACE INTO enrollments(class_id, user_id, role, display_name) "
-                "VALUES (?,?,?,?)",
-                (class_id, user_id, role, display_name or f"学生{user_id}"),
+                "INSERT OR REPLACE INTO enrollments(class_id, user_id, role, display_name, joined_at) "
+                "VALUES (?,?,?,?,?)",
+                (class_id, user_id, role, display_name or f"学生{user_id}", _now()),
             )
 
     def list_classes(self, teacher_user_id: int | None = None) -> list:
@@ -438,6 +572,33 @@ class EduStore:
                 })
             return {"class_id": class_id, "kps": kps, "students": students}
 
+    def class_leaderboard(self, class_id: int, limit: int = 10) -> list:
+        with self.conn() as conn:
+            course_id = self._class_course(conn, class_id)
+            total = conn.execute(
+                "SELECT COUNT(*) AS n FROM exercises x JOIN chapters c ON c.id = x.chapter_id "
+                "WHERE c.course_id = ?", (course_id,)
+            ).fetchone()["n"]
+            rows = []
+            for stu in conn.execute(
+                "SELECT user_id, display_name FROM enrollments "
+                "WHERE class_id = ? AND role = 'student'", (class_id,)
+            ):
+                uid = stu["user_id"]
+                passed = conn.execute(
+                    "SELECT COUNT(DISTINCT a.exercise_id) AS n FROM attempts a "
+                    "JOIN exercises x ON x.id = a.exercise_id JOIN chapters c ON c.id = x.chapter_id "
+                    "WHERE a.user_id = ? AND a.verdict = 'pass' AND c.course_id = ?",
+                    (uid, course_id),
+                ).fetchone()["n"]
+                mastery = self.get_mastery(uid)
+                avg = round(sum(m["score"] for m in mastery) / len(mastery), 3) if mastery else 0.0
+                rows.append({"user_id": uid,
+                             "name": stu["display_name"] or f"学生{uid}",
+                             "passed": passed, "total": total, "mastery": avg})
+            rows.sort(key=lambda r: (-r["passed"], -r["mastery"]))
+            return rows[:limit]
+
     def class_students(self, class_id: int) -> list:
         with self.conn() as conn:
             course_id = self._class_course(conn, class_id)
@@ -474,6 +635,62 @@ class EduStore:
                     "last_active": agg["last_ts"],
                 })
             return result
+
+    def create_assignment(self, class_id: int, title: str, exercise_ids: list,
+                          due_at: float | None = None, created_by: int | None = None) -> dict:
+        ids = [int(x) for x in exercise_ids if str(x).isdigit()]
+        with self.conn() as conn:
+            cur = conn.execute(
+                "INSERT INTO assignments(class_id, title, exercise_ids, due_at, created_by, created_at) "
+                "VALUES (?,?,?,?,?,?)",
+                (class_id, title, _dumps(ids), due_at, created_by, _now()),
+            )
+            return {"id": int(cur.lastrowid), "class_id": class_id, "title": title,
+                    "exercise_ids": ids, "due_at": due_at}
+
+    def list_assignments(self, class_id: int, user_id: int = 0,
+                         for_teacher: bool = False) -> list:
+        with self.conn() as conn:
+            rows = [dict(r) for r in conn.execute(
+                "SELECT * FROM assignments WHERE class_id = ? ORDER BY id DESC", (class_id,))]
+            students = [r["user_id"] for r in conn.execute(
+                "SELECT user_id FROM enrollments WHERE class_id = ? AND role = 'student'", (class_id,))]
+            result = []
+            for row in rows:
+                ids = _loads(row["exercise_ids"], [])
+                titles = {}
+                if ids:
+                    marks = ",".join("?" for _ in ids)
+                    for ex in conn.execute(f"SELECT id, title FROM exercises WHERE id IN ({marks})", ids):
+                        titles[ex["id"]] = ex["title"]
+                item = dict(row)
+                item["exercise_ids"] = ids
+                item["exercises"] = [{"id": i, "title": titles.get(i, f"#{i}")} for i in ids]
+                item["total"] = len(ids)
+                if user_id:
+                    passed = self._passed_ids(conn, user_id, ids)
+                    item["passed"] = len(passed)
+                    item["percent"] = round(len(passed) / len(ids), 3) if ids else 0.0
+                if for_teacher:
+                    done = 0
+                    for uid in students:
+                        if ids and len(self._passed_ids(conn, uid, ids)) == len(ids):
+                            done += 1
+                    item["completed_students"] = done
+                    item["student_count"] = len(students)
+                result.append(item)
+            return result
+
+    @staticmethod
+    def _passed_ids(conn, user_id: int, ids: list) -> set:
+        if not ids:
+            return set()
+        marks = ",".join("?" for _ in ids)
+        rows = conn.execute(
+            f"SELECT DISTINCT exercise_id FROM attempts WHERE user_id = ? AND verdict = 'pass' "
+            f"AND exercise_id IN ({marks})", (user_id, *ids)
+        ).fetchall()
+        return {r["exercise_id"] for r in rows}
 
     @staticmethod
     def _class_course(conn, class_id: int) -> int:

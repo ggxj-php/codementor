@@ -51,6 +51,8 @@ def _attempt_dict(row: dict) -> dict:
         "hint_level": row["hint_level"],
         "duration_ms": row["duration_ms"],
         "created_at": row["created_at"],
+        "title": row.get("title", ""),
+        "type": row.get("type", ""),
     }
 
 
@@ -71,6 +73,23 @@ class HintRequest(BaseModel):
     exercise_id: int
     level: int = 1
     attempt_id: int | None = None
+
+
+class ClassCreateRequest(BaseModel):
+    name: str
+    course_id: int = 1
+    term: str = ""
+    description: str = ""
+
+
+class ClassJoinRequest(BaseModel):
+    code: str
+
+
+class AssignmentCreateRequest(BaseModel):
+    title: str
+    exercise_ids: list[int]
+    due_at: float | None = None
 
 
 @router.get("/courses")
@@ -248,10 +267,129 @@ def my_plan(request: Request):
     return {"ok": True, "plan": plan}
 
 
+def _user_name(user_id: int) -> str:
+    try:
+        from .. import db
+
+        with db.cursor() as conn:
+            row = conn.execute("SELECT name FROM users WHERE id = ?", (user_id,)).fetchone()
+            return row["name"] if row else f"用户{user_id}"
+    except Exception:                                # noqa: BLE001
+        return f"用户{user_id}"
+
+
+def _class_access(class_id: int, request: Request) -> tuple[dict, dict, str]:
+    user = _user(request)
+    cls = store().get_class(class_id)
+    if not cls:
+        raise HTTPException(status_code=404, detail="班级不存在")
+    role = "teacher" if cls.get("teacher_user_id") == user["id"] else ""
+    if not role:
+        with store().conn() as conn:
+            row = conn.execute(
+                "SELECT role FROM enrollments WHERE class_id = ? AND user_id = ?",
+                (class_id, user["id"]),
+            ).fetchone()
+        role = row["role"] if row else ""
+    if not role:
+        raise HTTPException(status_code=403, detail="你不在这个班级里")
+    cls["teacher_name"] = _user_name(cls.get("teacher_user_id") or 0)
+    return user, cls, role
+
+
+@router.get("/classes/mine")
+def my_classes(request: Request):
+    user = _user(request)
+    classes = store().list_my_classes(user["id"])
+    for item in classes:
+        item["teacher_name"] = _user_name(item.get("teacher_user_id") or 0)
+        item["assignments"] = store().list_assignments(
+            item["id"], user_id=user["id"], for_teacher=item.get("my_role") == "teacher")
+    return {"ok": True, "classes": classes}
+
+
+@router.post("/classes")
+def create_class(payload: ClassCreateRequest, request: Request):
+    user = _teacher(request)
+    name = (payload.name or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="班级名称不能为空")
+    cls = store().create_class(name, payload.course_id, user["id"],
+                               term=payload.term, description=payload.description)
+    store().enroll(cls["id"], user["id"], "teacher", user["name"])
+    cls["teacher_name"] = user["name"]
+    cls["my_role"] = "teacher"
+    return {"ok": True, "class": cls}
+
+
+@router.post("/classes/join")
+def join_class(payload: ClassJoinRequest, request: Request):
+    user = _user(request)
+    result = store().join_class(payload.code, user["id"], user["name"])
+    if not result.get("ok"):
+        raise HTTPException(status_code=400, detail=result.get("error") or "加入失败")
+    cls = result["class"]
+    cls["teacher_name"] = _user_name(cls.get("teacher_user_id") or 0)
+    return {"ok": True, "class": cls, "already": result.get("already", False)}
+
+
+@router.get("/classes/{class_id}")
+def class_detail(class_id: int, request: Request):
+    user, cls, role = _class_access(class_id, request)
+    with store().conn() as conn:
+        roster = [dict(r) for r in conn.execute(
+            "SELECT user_id, role, display_name, joined_at FROM enrollments "
+            "WHERE class_id = ? ORDER BY role DESC, user_id", (class_id,))]
+    cls["roster"] = roster
+    cls["student_count"] = sum(1 for r in roster if r["role"] == "student")
+    cls["assignments"] = store().list_assignments(
+        class_id, user_id=user["id"], for_teacher=(role == "teacher"))
+    return {"ok": True, "class": cls, "my_role": role}
+
+
+@router.delete("/classes/{class_id}/students/{user_id}")
+def remove_student(class_id: int, user_id: int, request: Request):
+    _, cls, role = _class_access(class_id, request)
+    if role != "teacher":
+        raise HTTPException(status_code=403, detail="只有教师可以移除学生")
+    if not store().remove_student(class_id, user_id):
+        raise HTTPException(status_code=404, detail="这个学生不在班级里")
+    return {"ok": True}
+
+
+@router.post("/classes/{class_id}/assignments")
+def create_assignment(class_id: int, payload: AssignmentCreateRequest, request: Request):
+    user, cls, role = _class_access(class_id, request)
+    if role != "teacher":
+        raise HTTPException(status_code=403, detail="只有教师可以发布作业")
+    title = (payload.title or "").strip() or "未命名作业"
+    if not payload.exercise_ids:
+        raise HTTPException(status_code=400, detail="至少选一道题")
+    item = store().create_assignment(class_id, title, payload.exercise_ids,
+                                     due_at=payload.due_at, created_by=user["id"])
+    return {"ok": True, "assignment": item}
+
+
+@router.get("/classes/{class_id}/assignments")
+def list_assignments(class_id: int, request: Request):
+    user, cls, role = _class_access(class_id, request)
+    items = store().list_assignments(class_id, user_id=user["id"],
+                                     for_teacher=(role == "teacher"))
+    return {"ok": True, "assignments": items}
+
+
 @router.get("/teacher/classes")
 def teacher_classes(request: Request):
     user = _teacher(request)
-    return {"ok": True, "classes": store().list_classes(user["id"])}
+    classes = [c for c in store().list_my_classes(user["id"]) if c.get("my_role") == "teacher"]
+    return {"ok": True, "classes": classes}
+
+
+@router.get("/classes/{class_id}/leaderboard")
+def class_leaderboard(class_id: int, request: Request):
+    _user(request)
+    items = store().class_leaderboard(class_id)
+    return {"ok": True, "leaderboard": items}
 
 
 @router.get("/teacher/classes/{class_id}/overview")

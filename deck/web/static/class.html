@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>码上学 · 我的班级</title>
+  <link rel="stylesheet" href="/static/edu.css" />
+</head>
+<body>
+  <div class="topbar">
+    <span class="brand">码上学</span>
+    <a class="nav-link" href="/">首页</a>
+    <a class="nav-link" href="/study">学习中心</a>
+    <a class="nav-link" href="/assistant">AI 助教</a>
+    <a class="nav-link active" href="/class">班级</a>
+    <a class="nav-link" href="/teacher" id="nav-teacher" hidden>教师看板</a>
+    <span class="spacer"></span>
+    <span class="muted" id="who"></span>
+  </div>
+
+  <div class="wrap">
+    <div class="card" id="join-card" hidden>
+      <h2>加入班级</h2>
+      <p class="muted">输入老师给的班级码，加入后就能看到作业和班级进度。</p>
+      <div style="display:flex;gap:8px">
+        <input id="join-code" placeholder="例如 CM2026" style="flex:1;padding:10px;border:1px solid var(--line);border-radius:9px" />
+        <button class="btn primary" id="join-btn">加入</button>
+      </div>
+    </div>
+
+    <div class="card" id="create-card" hidden>
+      <h2>创建班级</h2>
+      <div class="row">
+        <div class="col"><input id="class-name" placeholder="班级名称，如 计科 2024-1" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:9px" /></div>
+        <div class="col"><input id="class-term" placeholder="学期，如 2026-2027" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:9px" /></div>
+      </div>
+      <p><button class="btn primary" id="create-btn" style="margin-top:8px">创建班级</button></p>
+    </div>
+
+    <div class="card">
+      <h2>我的班级</h2>
+      <div id="class-list" class="muted">加载中…</div>
+    </div>
+
+    <div id="detail"></div>
+  </div>
+
+  <script src="/static/edu.js"></script>
+  <script>
+    const { $, api, esc, toast } = CME;
+    let me = null;
+    let classes = [];
+    let selectedId = Number(new URLSearchParams(location.search).get("id") || 0);
+
+    async function loadClasses() {
+      const data = await api("/api/edu/classes/mine");
+      classes = data.classes || [];
+      if (!selectedId && classes.length) selectedId = classes[0].id;
+      const box = $("#class-list");
+      if (!classes.length) {
+        box.innerHTML = me.is_admin
+          ? "还没有班级，先在上面创建一个。"
+          : "还没有加入班级，用班级码加入。";
+        return;
+      }
+      box.innerHTML = classes.map((c) => `
+        <div class="exercise" style="cursor:pointer" data-id="${c.id}">
+          <span class="idx">${c.my_role === "teacher" ? "师" : "生"}</span>
+          <span><b>${esc(c.name)}</b><br><span class="muted">${esc(c.teacher_name || "")} · ${c.student_count} 人${c.my_role === "teacher" ? ` · 班级码 ${esc(c.invite_code)}` : ""}</span></span>
+          <span class="status">${selectedId === c.id ? "当前" : "查看"}</span>
+        </div>`).join("");
+      box.querySelectorAll("[data-id]").forEach((el) => {
+        el.onclick = () => { selectedId = Number(el.dataset.id); loadClasses().then(loadDetail); };
+      });
+    }
+
+    async function loadDetail() {
+      const box = $("#detail");
+      if (!selectedId) { box.innerHTML = ""; return; }
+      const data = await api(`/api/edu/classes/${selectedId}`);
+      const cls = data.class;
+      const isTeacher = data.my_role === "teacher";
+      let html = `
+        <div class="card">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <h2 style="margin:0">${esc(cls.name)}</h2>
+            <span class="chip">${esc(cls.teacher_name || "")}</span>
+            <span class="chip">${cls.student_count} 名学生</span>
+            ${isTeacher ? `<span class="chip">班级码 ${esc(cls.invite_code)}</span>` : ""}
+          </div>
+          ${isTeacher ? `<p class="muted">把班级码发给学生，他们注册后加入即可。</p>` : ""}
+        </div>`;
+
+      if (isTeacher) {
+        html += `<div class="card"><h2>学生名单</h2>
+          <table><thead><tr><th>学生</th><th>角色</th><th></th></tr></thead><tbody>` +
+          cls.roster.map((r) => `<tr>
+            <td>${esc(r.display_name || r.user_id)}</td>
+            <td>${r.role === "teacher" ? "教师" : "学生"}</td>
+            <td>${r.role === "student" ? `<button class="btn" data-remove="${r.user_id}">移出</button>` : ""}</td>
+          </tr>`).join("") + `</tbody></table></div>`;
+
+        html += `<div class="card"><h2>发布作业</h2>
+          <input id="asg-title" placeholder="作业标题，如 第 3 章 树与二叉树练习" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:9px;margin-bottom:8px" />
+          <div id="asg-exercises" class="muted">加载题目中…</div>
+          <p><button class="btn primary" id="asg-create">发布作业</button></p></div>`;
+      }
+
+      html += `<div class="card"><h2>作业</h2><div id="asg-list">加载中…</div></div>`;
+      box.innerHTML = html;
+
+      if (isTeacher) {
+        box.querySelectorAll("[data-remove]").forEach((btn) => {
+          btn.onclick = async () => {
+            if (!confirm("把这个学生移出班级？")) return;
+            await api(`/api/edu/classes/${selectedId}/students/${btn.dataset.remove}`, { method: "DELETE" });
+            toast("已移出"); loadClasses().then(loadDetail);
+          };
+        });
+        await renderAssignmentForm(cls);
+        $("#asg-create").onclick = createAssignment;
+      }
+      renderAssignments(cls.assignments || [], isTeacher);
+    }
+
+    async function renderAssignmentForm(cls) {
+      const outline = (await api(`/api/edu/courses/${cls.course_id}/outline`)).course;
+      const list = [];
+      for (const ch of outline.chapters || []) for (const ex of ch.exercises || []) list.push(ex);
+      $("#asg-exercises").innerHTML = `<div style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:9px;padding:8px">
+        ${list.map((ex) => `<label style="display:block;margin:3px 0"><input type="checkbox" value="${ex.id}" /> #${ex.id} ${esc(ex.title)}</label>`).join("")}
+      </div>`;
+    }
+
+    async function createAssignment() {
+      const ids = Array.from(document.querySelectorAll("#asg-exercises input:checked")).map((el) => Number(el.value));
+      try {
+        await api(`/api/edu/classes/${selectedId}/assignments`, { method: "POST", body: {
+          title: $("#asg-title").value.trim() || "第 3 章练习", exercise_ids: ids,
+        }});
+        toast("作业已发布"); loadDetail();
+      } catch (err) { toast(err.message); }
+    }
+
+    function renderAssignments(items, isTeacher) {
+      const box = $("#asg-list");
+      if (!items.length) { box.innerHTML = `<p class="muted">还没有作业。</p>`; return; }
+      box.innerHTML = items.map((a) => `
+        <div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px">
+          <b>${esc(a.title)}</b>
+          <span class="muted">· ${a.total} 题</span>
+          ${isTeacher
+            ? `<span class="chip">完成 ${a.completed_students}/${a.student_count}</span>`
+            : `<div class="progress" style="margin-top:6px"><i style="width:${Math.round((a.percent || 0) * 100)}%"></i></div>
+               <span class="muted">进度 ${a.passed}/${a.total}</span>`}
+          <div class="muted" style="margin-top:6px">${(a.exercises || []).map((e) => `#${e.id} ${esc(e.title)}`).join(" · ")}</div>
+        </div>`).join("");
+    }
+
+    async function boot() {
+      const meData = await api("/api/auth/me");
+      me = meData.user;
+      $("#who").textContent = me.name;
+      if (me.is_admin) {
+        $("#nav-teacher").hidden = false;
+        $("#create-card").hidden = false;
+      } else {
+        $("#join-card").hidden = false;
+        $("#join-btn").onclick = async () => {
+          try {
+            await api("/api/edu/classes/join", { method: "POST", body: { code: $("#join-code").value.trim() } });
+            toast("加入成功"); location.reload();
+          } catch (err) { toast(err.message); }
+        };
+      }
+      if (me.is_admin) {
+        $("#create-btn").onclick = async () => {
+          try {
+            const name = $("#class-name").value.trim();
+            if (!name) return toast("先填班级名称");
+            await api("/api/edu/classes", { method: "POST", body: { name, term: $("#class-term").value.trim() } });
+            toast("班级已创建"); location.reload();
+          } catch (err) { toast(err.message); }
+        };
+      }
+      await loadClasses();
+      await loadDetail();
+    }
+
+    boot().catch((err) => {
+      $("#class-list").textContent = "加载失败：" + err.message;
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>码上学 CodeMentor</title>
+  <link rel="stylesheet" href="/static/edu.css" />
+</head>
+<body>
+  <div class="topbar">
+    <span class="brand">码上学</span>
+    <a class="nav-link active" href="/">首页</a>
+    <a class="nav-link" href="/study">学习中心</a>
+    <a class="nav-link" href="/assistant">AI 助教</a>
+    <a class="nav-link" href="/class">班级</a>
+    <a class="nav-link" id="nav-teacher" href="/teacher" hidden>教师看板</a>
+    <span class="spacer"></span>
+    <span class="muted" id="who"></span>
+    <a href="#" id="logout" class="muted">退出</a>
+  </div>
+
+  <div class="wrap">
+    <div class="hero">
+      <p class="muted" id="hello-sub">正在加载…</p>
+      <h1 id="hello">你好</h1>
+      <div id="class-chip"></div>
+      <div class="row" style="margin-top:12px">
+        <a class="btn primary" id="continue-btn" href="/study">继续学习</a>
+        <a class="btn" href="/assistant">去问 AI 助教</a>
+        <a class="btn" href="/class">我的班级</a>
+      </div>
+      <div class="stats" id="stats"></div>
+    </div>
+
+    <div class="row">
+      <div class="col">
+        <div class="card">
+          <h2>今日计划</h2>
+          <p class="muted" id="plan-text">…</p>
+          <div id="plan-list" class="exercise-list"></div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card">
+          <h2>我的班级</h2>
+          <div id="class-box" class="muted">加载中…</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="col">
+        <div class="card">
+          <h2>继续学习</h2>
+          <div id="next-exercise" class="muted">加载中…</div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card">
+          <h2>快捷入口</h2>
+          <div class="quick">
+            <a href="/assistant"><b>AI 助教</b><span class="muted">苏格拉底式讲题 / 引用讲义</span></a>
+            <a href="/study"><b>课程与题库</b><span class="muted">20 题 · 树与二叉树</span></a>
+            <a href="/class"><b>班级</b><span class="muted">班级码 / 作业 / 同学</span></a>
+            <a href="/teacher" id="quick-teacher" hidden><b>教师看板</b><span class="muted">高频错题 / 热力图</span></a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="col">
+        <div class="card">
+          <h2>错题本</h2>
+          <div id="wrongbook" class="muted">加载中…</div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card">
+          <h2>班级排行</h2>
+          <div id="leaderboard" class="muted">加载中…</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>最近提交</h2>
+      <div id="recent" class="muted">加载中…</div>
+    </div>
+  </div>
+
+  <script src="/static/edu.js"></script>
+  <script>
+    const { $, api, esc } = CME;
+    let user = null;
+    let courses = [];
+    let classes = [];
+
+    async function logout() {
+      try { await api("/api/auth/logout", { method: "POST", body: {} }); } catch (e) {}
+      location.href = "/login";
+    }
+    $("#logout").onclick = (e) => { e.preventDefault(); logout(); };
+
+    function renderStats(profile, course, classes) {
+      const mastery = (profile.mastery || []);
+      const avg = mastery.length ? mastery.reduce((s, m) => s + m.score, 0) / mastery.length : 0;
+      const mine = classes.find((c) => c.my_role === "student");
+      $("#stats").innerHTML = `
+        <div class="stat"><span class="muted">完成题目</span><b>${course ? course.done_exercises : 0}/${course ? course.total_exercises : 0}</b></div>
+        <div class="stat"><span class="muted">平均掌握度</span><b>${Math.round(avg * 100)}%</b></div>
+        <div class="stat"><span class="muted">提交次数</span><b>${(profile.stats || {}).attempts || 0}</b></div>
+        <div class="stat"><span class="muted">班级人数</span><b>${mine ? mine.student_count : (classes.length ? classes[0].student_count : 0)}</b></div>`;
+    }
+
+    function renderClasses() {
+      const box = $("#class-box");
+      if (!classes.length) {
+        if (user.is_admin) {
+          box.innerHTML = `<p>还没有班级。</p><a class="btn primary" href="/class">创建班级</a>`;
+        } else {
+          box.innerHTML = `<p>还没有加入班级。</p>
+            <div style="display:flex;gap:8px">
+              <input id="join-code" placeholder="输入班级码" style="flex:1;padding:8px 10px;border:1px solid var(--line);border-radius:9px" />
+              <button class="btn primary" id="join-btn">加入</button>
+            </div>`;
+          $("#join-btn").onclick = async () => {
+            try {
+              await api("/api/edu/classes/join", { method: "POST", body: { code: $("#join-code").value.trim() } });
+              CME.toast("加入成功");
+              setTimeout(() => location.reload(), 500);
+            } catch (err) { CME.toast(err.message); }
+          };
+        }
+        return;
+      }
+      const cls = classes[0];
+      $("#class-chip").innerHTML = `<span class="chip">${esc(cls.name)} · ${esc(cls.teacher_name || "")}</span>`;
+      box.innerHTML = `
+        <p><b>${esc(cls.name)}</b> <span class="muted">${cls.my_role === "teacher" ? "我教的班" : "我在的班"}</span></p>
+        <p class="muted">教师：${esc(cls.teacher_name || "-")} · 学生 ${cls.student_count} 人</p>
+        ${cls.my_role === "teacher" ? `<p class="muted">班级码：<b>${esc(cls.invite_code)}</b></p>` : ""}
+        <p><a class="btn" href="/class">进入班级</a></p>`;
+    }
+
+    function renderRecent(profile) {
+      const items = profile.recent_attempts || [];
+      if (!items.length) { $("#recent").textContent = "还没有提交记录。"; return; }
+      $("#recent").innerHTML = `<table><tbody>${items.map((a) => `
+        <tr>
+          <td>#${a.exercise_id} ${esc(a.title || "")}</td>
+          <td class="${a.verdict === "pass" ? "tag-pass" : (a.verdict === "fail" ? "tag-fail" : "muted")}">
+            ${a.verdict === "pass" ? "通过" : a.verdict === "fail" ? "未通过" : a.verdict}
+          </td>
+          <td class="muted">${a.error_class ? esc(a.error_class) : ""}</td>
+        </tr>`).join("")}</tbody></table>`;
+    }
+
+    function renderWrongbook(profile) {
+      const items = (profile.recent_attempts || []).filter((a) => a.verdict === "fail").slice(0, 5);
+      $("#wrongbook").innerHTML = items.length
+        ? items.map((a) => `<div class="exercise"><span class="idx">#${a.exercise_id}</span>
+            <span>${esc(a.title || "")}</span><span class="status tag-fail">${esc(a.error_class || "未通过")}</span>
+            <a class="muted" href="/study/practice/${a.exercise_id}">重做</a></div>`).join("")
+        : "还没有错题，保持住。";
+    }
+
+    async function renderLeaderboard() {
+      const mine = classes.find((c) => c.my_role === "student");
+      if (!mine) { $("#leaderboard").textContent = "加入班级后显示排行。"; return; }
+      try {
+        const data = await api(`/api/edu/classes/${mine.id}/leaderboard`);
+        const items = data.leaderboard || [];
+        $("#leaderboard").innerHTML = items.length
+          ? items.slice(0, 5).map((r, i) => `<div style="display:flex;justify-content:space-between;margin:5px 0">
+              <span>${i + 1}. ${esc(r.name)}</span><span class="muted">${r.passed}/${r.total} 题 · ${Math.round(r.mastery * 100)}%</span></div>`).join("")
+          : "暂无排行数据。";
+      } catch (err) {
+        $("#leaderboard").textContent = "排行加载失败";
+      }
+    }
+
+    async function renderContinue() {
+      if (!courses.length) { $("#next-exercise").textContent = "还没有课程。"; return; }
+      const outline = (await api(`/api/edu/courses/${courses[0].id}/outline`)).course;
+      const all = [];
+      for (const ch of outline.chapters || []) for (const ex of ch.exercises || []) all.push(ex);
+      const next = all.find((e) => e.status !== "passed") || all[0];
+      if (!next) { $("#next-exercise").textContent = "题库为空。"; return; }
+      $("#continue-btn").href = `/study/practice/${next.id}`;
+      $("#next-exercise").innerHTML = `
+        <p class="muted">下一题</p>
+        <p><b>#${next.id} ${esc(next.title)}</b></p>
+        <p>${(next.kp_tags || []).map((k) => `<span class="chip">${esc(k)}</span>`).join("")}</p>
+        <a class="btn primary" href="/study/practice/${next.id}">开始做题</a>`;
+    }
+
+    async function loadPlan() {
+      const { plan } = await api("/api/edu/me/plan");
+      $("#plan-text").textContent = plan.review_plan || "先做一道题，系统会生成计划。";
+      $("#plan-list").innerHTML = (plan.next_exercises || []).map((item) => `
+        <a class="exercise" href="/study/practice/${item.id}">
+          <span class="idx">#${item.id}</span><span>${esc(item.title)}</span>
+          <span class="status muted">${esc(item.reason || "")}</span>
+        </a>`).join("") || `<p class="muted">暂无待做题</p>`;
+    }
+
+    (async () => {
+      try {
+        const me = await api("/api/auth/me");
+        user = me.user;
+        $("#who").textContent = user.name;
+        $("#hello").textContent = `你好，${user.name}`;
+        $("#hello-sub").textContent = user.is_admin ? "教师工作台 · 今天也看一下班级学情" : "今天也把一道题彻底弄懂";
+        if (user.is_admin) {
+          $("#nav-teacher").hidden = false;
+          $("#quick-teacher").hidden = false;
+        }
+        const [courseData, profile, classesData] = await Promise.all([
+          api("/api/edu/courses"),
+          api("/api/edu/me/profile"),
+          api("/api/edu/classes/mine"),
+        ]);
+        courses = courseData.courses || [];
+        classes = classesData.classes || [];
+        renderClasses();
+        renderStats(profile, courses[0], classes);
+        renderRecent(profile);
+        renderWrongbook(profile);
+        await renderLeaderboard();
+        await Promise.all([loadPlan(), renderContinue()]);
+      } catch (err) {
+        document.body.innerHTML = `<div class="wrap"><div class="card">首页加载失败：${esc(err.message)} <a href="/login">重新登录</a></div></div>`;
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#5b6b8c">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Agent Deck</title>
+<title>码上学 · AI 助教</title>
 <link rel="icon" href="/static/avatar.jpg">
 <link rel="stylesheet" href="/static/vendor/highlight.css">
 <link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/cme-chat.css">
 </head>
 <body class="chat-page">
 
@@ -26,6 +27,8 @@
   <a class="side-admin" id="side-admin" href="/admin" hidden>⚙ 管理员后台</a>
   <div class="side-list" id="side-list"></div>
   <div class="side-foot">
+    <a class="side-link" href="/">首页</a>
+    <a class="side-link" href="/study">学习中心</a>
     <button type="button" class="side-link" id="side-issue">意见反馈</button>
     <a class="side-link side-download" href="/download" target="_blank" rel="noopener">下载 App</a>
     <button type="button" class="side-link" id="side-pass">改密码</button>
@@ -204,5 +207,15 @@ window.MathJax = {
 <script src="/static/vendor/mathjax/tex-svg.js"></script>
 <script src="/static/ui-text.js"></script>
 <script src="/static/app.js"></script>
+<script>
+(function () {
+  const q = new URLSearchParams(location.search).get("q");
+  if (!q) return;
+  const input = document.getElementById("input");
+  if (!input) return;
+  input.value = q;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+})();
+</script>
 </body>
 </html>

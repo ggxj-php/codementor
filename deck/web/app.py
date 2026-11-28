@@ -216,7 +216,8 @@ async def no_stale_frontend(request, call_next):
     """页面和静态资源一律「每次先问服务器再用缓存」。"""
     response = await call_next(request)
     path = request.url.path
-    if path.startswith("/static/") or path in ("/", "/admin", "/login"):
+    if path.startswith("/static/") or path in ("/", "/assistant", "/class", "/study",
+                                               "/teacher", "/admin", "/login"):
         response.headers["Cache-Control"] = "no-cache"
     return response
 
@@ -247,8 +248,18 @@ async def require_login(request, call_next):
 
 
 @app.get("/")
-def index(request: Request):
+def home_page(request: Request):
+    return FileResponse(os.path.join(STATIC_DIR, "home.html"))
+
+
+@app.get("/assistant")
+def assistant_page(request: Request):
     return FileResponse(os.path.join(STATIC_DIR, "index.html"))
+
+
+@app.get("/class")
+def class_page(request: Request):
+    return FileResponse(os.path.join(STATIC_DIR, "class.html"))
 
 
 @app.get("/study")

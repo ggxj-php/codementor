@@ -62,6 +62,10 @@ def main():
     tid = teacher_id()
     store.ensure_class(config.DEMO_CLASS_ID, config.DEMO_CLASS_NAME,
                        content.COURSE["id"], teacher_user_id=tid, term="2026-2027")
+    # 演示用固定班级码，方便现场让学生加入
+    with store.conn() as conn:
+        conn.execute("UPDATE classes SET invite_code = 'CM2026' WHERE id = ?",
+                     (config.DEMO_CLASS_ID,))
 
     users = []
     for _, name, display, skill in STUDENTS:

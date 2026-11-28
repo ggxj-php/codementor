@@ -23,7 +23,9 @@ def client(tmp_path):
     async def fake_user(request: Request, call_next):
         role = request.headers.get("x-test-role", "student")
         request.state.user = {
-            "id": 1, "name": "tester", "is_admin": role == "teacher",
+            "id": 9 if role == "teacher" else 1,
+            "name": "teacher" if role == "teacher" else "student",
+            "is_admin": role == "teacher",
         }
         return await call_next(request)
 
@@ -70,6 +72,35 @@ def test_teacher_permissions(client):
     overview = client.get("/api/edu/teacher/classes/1/overview",
                           headers={"x-test-role": "teacher"}).json()["overview"]
     assert overview["class_id"] == 1
+
+
+def test_class_management(client):
+    created = client.post("/api/edu/classes", headers={"x-test-role": "teacher"},
+                          json={"name": "计科 2024-2", "term": "2026-2027"}).json()
+    assert created["ok"]
+    code = created["class"]["invite_code"]
+    class_id = created["class"]["id"]
+
+    joined = client.post("/api/edu/classes/join", json={"code": code}).json()
+    assert joined["ok"]
+
+    mine = client.get("/api/edu/classes/mine").json()["classes"]
+    assert any(c["id"] == class_id and c["my_role"] == "student" for c in mine)
+
+    detail = client.get(f"/api/edu/classes/{class_id}").json()
+    assert detail["my_role"] == "student"
+    assert detail["class"]["student_count"] == 1
+
+    assignment = client.post(f"/api/edu/classes/{class_id}/assignments",
+                             headers={"x-test-role": "teacher"},
+                             json={"title": "第一次作业", "exercise_ids": [1, 2]}).json()
+    assert assignment["ok"]
+    listing = client.get(f"/api/edu/classes/{class_id}/assignments").json()["assignments"]
+    assert listing[0]["total"] == 2
+
+
+def test_student_cannot_create_class(client):
+    assert client.post("/api/edu/classes", json={"name": "X"}).status_code == 403
 
 
 def test_health(client):
