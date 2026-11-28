@@ -155,6 +155,19 @@
     </section>
   </div>
 
+  <div id="admin-q-modal" hidden style="position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:60;padding:16px">
+    <div style="background:#fff;border-radius:16px;max-width:820px;width:100%;max-height:90vh;overflow:auto;padding:18px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <h2 style="margin:0">题目详情</h2>
+        <button class="btn" id="admin-q-close" type="button">关闭</button>
+      </div>
+      <div id="admin-q-body" class="muted">加载中…</div>
+    </div>
+  </div>
+  <style>
+    #admin-q-modal:not([hidden]) { display:flex; align-items:center; justify-content:center; }
+  </style>
+
   <script src="/static/edu.js?v=20261128b"></script>
   <script>
     const { $, $$, api, esc, mathify } = CME;
@@ -249,12 +262,16 @@
             const shown = showAll ? exs : exs.slice(0, 6);
             return `<div style="margin:6px 0 6px 16px">
               <span>${esc(ch.title)}</span> <span class="muted">章节 #${ch.id} · ${exs.length} 题</span>
-              <div class="muted" style="margin-left:12px">${shown.map((ex) => `#${ex.id} ${esc(ex.title)}（${esc(ex.type)}${ex.is_public === false ? " · 不公开" : ""}）`).join(" · ") || "暂无题目"}</div>
+              <div class="muted" style="margin-left:12px">${shown.map((ex) => `<span style="display:inline-block;margin:2px 8px 2px 0">#${ex.id} ${esc(ex.title)}（${esc(ex.type)}${ex.is_public === false ? " · 不公开" : ""}）
+                <button class="btn" data-qdetail="${ex.id}" style="padding:1px 6px;font-size:11px">详情</button></span>`).join("") || "暂无题目"}</div>
               ${exs.length > 6 ? `<button class="btn" data-expand="${ch.id}" style="padding:2px 8px;font-size:12px;margin-left:12px">${showAll ? "收起" : `显示全部 ${exs.length} 题`}</button>` : ""}
             </div>`;
           }).join("")}
         </div>`).join("") || `<p class="muted">还没有课程</p>`;
 
+      tree.querySelectorAll("[data-qdetail]").forEach((btn) => {
+        btn.onclick = () => showAdminQuestion(Number(btn.dataset.qdetail));
+      });
       tree.querySelectorAll("[data-expand]").forEach((btn) => {
         btn.onclick = () => {
           const id = Number(btn.dataset.expand);
@@ -316,6 +333,31 @@
       fillChapters($("#ai-chapter"));
       fillChapters($("#exercise-chapter"));
     }
+
+    async function showAdminQuestion(exerciseId) {
+      try {
+        const data = await api(`/api/edu/teacher/exercises/${exerciseId}`);
+        const ex = data.exercise;
+        const options = (ex.options || []).length
+          ? `<div style="margin:8px 0">${ex.options.map((o) => `<div>${esc(o)}</div>`).join("")}</div>` : "";
+        const tests = (data.tests || []).length
+          ? `<h3>测评测试点</h3>` + data.tests.map((t, i) =>
+              `<pre style="white-space:pre-wrap;background:#f4f6fb;padding:8px;border-radius:8px">${t.is_sample ? "[示例]" : "[隐藏]"} 用例 ${i + 1}
+输入：${esc(t.input)}
+期望输出：${esc(t.expected)}</pre>`).join("")
+          : `<p class="muted">还没有测试点</p>`;
+        $("#admin-q-body").innerHTML = `<p><span class="chip">${esc(ex.type)}</span> <b>${esc(ex.title)}</b>
+          ${ex.is_public ? "" : `<span class="chip">不公开</span>`}</p>
+          <p style="white-space:pre-wrap">${esc(ex.stem || "")}</p>${options}
+          <p><b>参考答案：</b>${esc(ex.answer || "（无）")}</p>
+          ${ex.starter_code ? `<pre style="white-space:pre-wrap;background:#f4f6fb;padding:8px;border-radius:8px">${esc(ex.starter_code)}</pre>` : ""}
+          ${tests}`;
+        $("#admin-q-modal").hidden = false;
+      } catch (err) { CME.toast(err.message); }
+    }
+
+    $("#admin-q-close").onclick = () => { $("#admin-q-modal").hidden = true; };
+    $("#admin-q-modal").onclick = (e) => { if (e.target.id === "admin-q-modal") e.currentTarget.hidden = true; };
 
     async function loadClasses() {
       const data = await api("/api/edu/classes/mine");
