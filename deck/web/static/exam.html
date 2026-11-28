@@ -254,19 +254,34 @@
       }
     }
 
+    let antiCheatBound = false;
     function applyAntiCheat() {
-      if (role === "teacher") return;
+      if (role === "teacher" || antiCheatBound) return;
+      antiCheatBound = true;
       if (assignment.no_paste) {
-        const block = (e) => { e.preventDefault(); CME.toast("本场考试禁止粘贴/复制"); };
-        document.querySelectorAll("textarea, input").forEach((el) => {
-          ["paste", "copy", "cut", "contextmenu", "drop"].forEach((name) => el.addEventListener(name, block));
+        const block = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          CME.toast("本场考试禁止粘贴/复制");
+          return false;
+        };
+        // 整个页面都拦，不能只拦输入框：题目文本也不能被复制走
+        ["paste", "copy", "cut", "contextmenu", "dragstart", "drop"].forEach((name) => {
+          document.addEventListener(name, block, true);
         });
-        document.addEventListener("paste", block, true);
       }
       if (assignment.warn_switch) {
-        document.addEventListener("visibilitychange", () => {
-          if (document.hidden && !submitted) {
-            switchCount += 1;
+        document.addEventListener("visibilitychange", async () => {
+          if (!document.hidden || submitted || submitting) return;
+          switchCount += 1;
+          const limit = Number(assignment.switch_limit || 0);
+          if (limit > 0) {
+            CME.toast(`检测到切屏 ${switchCount}/${limit} 次`);
+            if (switchCount >= limit) {
+              CME.toast("切屏次数达到上限，自动交卷");
+              await submitExam(true);
+            }
+          } else {
             CME.toast(`检测到切屏（${switchCount} 次），已记录`);
           }
         });
