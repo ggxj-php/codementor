@@ -22,6 +22,7 @@
   </div>
 
   <div class="wrap">
+    <div id="class-home">
     <div class="card" id="join-card" hidden>
       <h2>加入课程</h2>
       <p class="muted">输入老师给的课程码，加入后就能看到作业和课程进度。</p>
@@ -41,10 +42,12 @@
 
     <div class="card">
       <h2>我的课程</h2>
+      <p class="muted">选中一门课程后再查看作业、学生和考试。</p>
       <div id="class-list" class="muted">加载中…</div>
     </div>
+    </div>
 
-    <div id="detail"></div>
+    <div id="detail" hidden></div>
   </div>
 
   <div id="q-detail-modal" hidden style="position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:50;padding:16px">
@@ -100,7 +103,6 @@
     async function loadClasses() {
       const data = await api("/api/edu/classes/mine");
       classes = data.classes || [];
-      if (!selectedId && classes.length) selectedId = classes[0].id;
       const box = $("#class-list");
       if (!classes.length) {
         box.innerHTML = (me.is_admin || me.is_teacher)
@@ -120,6 +122,8 @@
           const url = new URL(location.href);
           url.searchParams.set("id", selectedId);
           history.replaceState(null, "", url);
+          $("#class-home").hidden = true;
+          $("#detail").hidden = false;
           loadClasses().then(loadDetail);
         };
       });
@@ -127,11 +131,13 @@
 
     async function loadDetail() {
       const box = $("#detail");
-      if (!selectedId) { box.innerHTML = ""; return; }
+      if (!selectedId) { box.innerHTML = ""; box.hidden = true; $("#class-home").hidden = false; return; }
+      box.hidden = false;
+      $("#class-home").hidden = true;
       const data = await api(`/api/edu/classes/${selectedId}`);
       const cls = data.class;
       const isTeacher = data.my_role === "teacher";
-      let html = `
+      let html = `<p><button class="btn" id="back-classes">← 返回课程列表</button></p>
         <div class="card">
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
             <h2 style="margin:0">${esc(cls.name)}</h2>
@@ -201,6 +207,15 @@
 
       html += `<div class="card"><h2>作业</h2><div id="asg-list">加载中…</div></div>`;
       box.innerHTML = html;
+      $("#back-classes").onclick = () => {
+        selectedId = 0;
+        const url = new URL(location.href);
+        url.searchParams.delete("id");
+        history.replaceState(null, "", url);
+        box.hidden = true; box.innerHTML = "";
+        $("#class-home").hidden = false;
+        loadClasses();
+      };
 
       if (isTeacher) {
         box.querySelectorAll("[data-remove]").forEach((btn) => {

@@ -160,3 +160,6 @@ th { color: var(--sub); font-weight: 600; }
 
 [hidden] { display: none !important; }
 .quick-grid { grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); }
+
+/* 列表项标题列：避免长标题被挤成竖排 */
+.exercise > span:nth-child(2) { flex: 1; min-width: 0; }

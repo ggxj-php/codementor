@@ -20,37 +20,43 @@
   </div>
 
   <div class="wrap">
-    <div class="card">
-      <h1>今天学什么</h1>
-      <p class="muted" id="plan-text">正在加载学习计划…</p>
-      <div id="plan-list" class="exercise-list"></div>
-    </div>
-
-    <div class="card" id="course-switch-card">
-      <h2>我的课程</h2>
-      <div id="course-tabs" class="row" style="gap:8px;flex-wrap:wrap"></div>
-    </div>
-
-    <div class="row">
-      <div class="col">
-        <div class="card">
-          <h2 id="course-name">课程</h2>
-          <p class="muted" id="course-desc"></p>
-          <div class="progress"><i id="course-progress" style="width:0%"></i></div>
-          <p class="muted" id="course-stats"></p>
-        </div>
-      </div>
-      <div class="col">
-        <div class="card">
-          <h2>我的掌握度</h2>
-          <div id="mastery-list" class="muted">暂无数据</div>
-        </div>
+    <div id="study-list">
+      <div class="card">
+        <h1>我的课程</h1>
+        <p class="muted">先选一门课程，再查看章节、计划与掌握度。</p>
+        <div id="course-list" class="exercise-list" style="margin-top:10px">加载中…</div>
       </div>
     </div>
 
-    <div class="card">
-      <h2>章节与题目</h2>
-      <div id="outline" class="muted">加载中…</div>
+    <div id="study-detail" hidden>
+      <p><button class="btn" id="back-courses">← 返回课程列表</button></p>
+      <div class="card">
+        <h1>今天学什么</h1>
+        <p class="muted" id="plan-text">正在加载学习计划…</p>
+        <div id="plan-list" class="exercise-list"></div>
+      </div>
+
+      <div class="row">
+        <div class="col">
+          <div class="card">
+            <h2 id="course-name">课程</h2>
+            <p class="muted" id="course-desc"></p>
+            <div class="progress"><i id="course-progress" style="width:0%"></i></div>
+            <p class="muted" id="course-stats"></p>
+          </div>
+        </div>
+        <div class="col">
+          <div class="card">
+            <h2>我的掌握度</h2>
+            <div id="mastery-list" class="muted">暂无数据</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>章节与题目</h2>
+        <div id="outline" class="muted">加载中…</div>
+      </div>
     </div>
   </div>
 
@@ -89,18 +95,21 @@
       }
     }
 
-    async function loadMastery() {
+    async function loadMastery(courseKps) {
       if (window.__guest) { $("#mastery-list").textContent = "登录后查看掌握度"; return; }
       try {
         const data = await api("/api/edu/me/profile");
-        const items = data.mastery || [];
+        let items = data.mastery || [];
+        if (courseKps) {
+          items = items.filter((m) => courseKps.has(m.kp));
+        }
         $("#mastery-list").innerHTML = items.length
           ? items.map((m) => `
             <div style="margin-bottom:8px">
               <div style="display:flex;justify-content:space-between"><span>${esc(m.kp)}</span><span>${Math.round(m.score * 100)}%</span></div>
               <div class="progress"><i style="width:${Math.round(m.score * 100)}%"></i></div>
             </div>`).join("")
-          : "还没有提交记录，做一道题试试。";
+          : "本课程暂无掌握度数据，先做一道题。";
       } catch (err) {
         $("#mastery-list").textContent = "掌握度加载失败：" + err.message;
       }
@@ -109,33 +118,53 @@
     let myCourses = [];
     let currentCourseId = Number(new URLSearchParams(location.search).get("course") || 0);
 
-    function renderCourseTabs() {
-      $("#course-tabs").innerHTML = myCourses.map((c) => `
-        <button class="btn ${Number(c.id) === Number(currentCourseId) ? "primary" : ""}" data-course="${c.id}" style="padding:7px 12px">
-          ${esc(c.name)}
-        </button>`).join("");
-      $("#course-tabs").querySelectorAll("[data-course]").forEach((btn) => {
-        btn.onclick = () => {
-          currentCourseId = Number(btn.dataset.course);
-          const url = new URL(location.href);
-          url.searchParams.set("course", currentCourseId);
-          history.replaceState(null, "", url);
-          renderCourseTabs();
-          loadCourseDetail();
-        };
+    function showCourseList() {
+      currentCourseId = 0;
+      $("#study-list").hidden = false;
+      $("#study-detail").hidden = true;
+      const url = new URL(location.href);
+      url.searchParams.delete("course");
+      history.replaceState(null, "", url);
+    }
+
+    function openCourse(courseId) {
+      currentCourseId = Number(courseId);
+      const url = new URL(location.href);
+      url.searchParams.set("course", currentCourseId);
+      history.replaceState(null, "", url);
+      $("#study-list").hidden = true;
+      $("#study-detail").hidden = false;
+      loadCourseDetail();
+    }
+
+    function renderCourseList() {
+      $("#course-list").innerHTML = myCourses.map((c) => `
+        <div class="exercise" data-course="${c.id}" style="cursor:pointer">
+          <span class="idx">${Math.round((c.progress || 0) * 100)}%</span>
+          <span style="flex:1"><b>${esc(c.name)}</b><br>
+            <span class="muted">${c.done_exercises}/${c.total_exercises} 题 · 掌握度 ${Math.round((c.mastery || 0) * 100)}%</span></span>
+          <span class="status">进入 →</span>
+        </div>`).join("");
+      $("#course-list").querySelectorAll("[data-course]").forEach((el) => {
+        el.onclick = () => openCourse(el.dataset.course);
       });
     }
 
     async function loadCourseDetail() {
-      const course = myCourses.find((c) => Number(c.id) === Number(currentCourseId)) || myCourses[0];
-      if (!course) return;
-      currentCourseId = course.id;
+      const course = myCourses.find((c) => Number(c.id) === Number(currentCourseId));
+      if (!course) { showCourseList(); return; }
       $("#course-name").textContent = course.name;
       $("#course-desc").textContent = course.description || "";
       $("#course-progress").style.width = Math.round((course.progress || 0) * 100) + "%";
       $("#course-stats").textContent =
         `已完成 ${course.done_exercises}/${course.total_exercises} 题 · 掌握度 ${Math.round((course.mastery || 0) * 100)}%`;
       const outline = (await api(`/api/edu/courses/${course.id}/outline`)).course;
+      const kps = new Set();
+      (outline.chapters || []).forEach((ch) => {
+        (ch.kp_tags || []).forEach((k) => kps.add(k));
+        (ch.exercises || []).forEach((ex) => (ex.kp_tags || []).forEach((k) => kps.add(k)));
+      });
+      await loadMastery(kps);
       const box = $("#outline");
       box.innerHTML = (outline.chapters || []).map((ch) => `
         <div style="margin:14px 0">
@@ -156,24 +185,26 @@
 
     async function loadCourse() {
       if (window.__guest) {
-        $("#outline").innerHTML = "登录并加入课程后才能看到课程和题目。<a href='/login'>去登录</a>";
-        $("#course-switch-card").hidden = true;
+        $("#course-list").innerHTML = "登录并加入课程后才能看到课程。<a href='/login'>去登录</a>";
+        $("#study-detail").hidden = true;
         return;
       }
       const data = await api("/api/edu/courses");
       myCourses = data.courses || [];
       if (!myCourses.length) {
-        $("#outline").innerHTML = "你还没有加入课程，所以看不到内容。<p><a class='btn primary' href='/class'>去加入课程</a></p>";
-        $("#course-switch-card").hidden = true;
+        $("#course-list").innerHTML = "你还没有加入课程。<p><a class='btn primary' href='/class'>去加入课程</a></p>";
+        $("#study-detail").hidden = true;
         return;
       }
-      $("#course-switch-card").hidden = false;
-      if (!myCourses.some((c) => Number(c.id) === Number(currentCourseId))) {
-        currentCourseId = myCourses[0].id;
+      renderCourseList();
+      if (myCourses.some((c) => Number(c.id) === Number(currentCourseId))) {
+        openCourse(currentCourseId);
+      } else {
+        showCourseList();
       }
-      renderCourseTabs();
-      await loadCourseDetail();
     }
+
+    $("#back-courses").onclick = showCourseList;
 
     (async () => {
       let meData = null;
@@ -185,7 +216,8 @@
       } else if (meData.user.is_admin || meData.user.is_teacher) {
         $("#nav-teacher").hidden = false;
       }
-      await Promise.all([loadPlan(), loadMastery(), loadCourse()]);
+      $("#back-courses").onclick = showCourseList;
+      await Promise.all([loadPlan(), loadCourse()]);
     })();
   </script>
 </body>
