@@ -75,7 +75,7 @@
       } catch (e) {}
       const classes = (await api("/api/edu/teacher/classes")).classes || [];
       if (!classes.length) {
-        $("#class-meta").textContent = "没有班级数据，请先运行 seed 脚本。";
+        $("#class-meta").innerHTML = "还没有课程。老师可以在 <a href='/admin'>管理后台</a> 新建课程、出题、发试卷。";
         return;
       }
       classId = classes[0].id;
