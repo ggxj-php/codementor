@@ -110,7 +110,7 @@
     </div>
   </div>
 
-  <script src="/static/edu.js?v=20261128b"></script>
+  <script src="/static/edu.js?v=20261128g"></script>
   <script>
     const { $, api, esc } = CME;
     let user = null;
@@ -187,11 +187,24 @@
     }
 
     function renderWrongbook(profile) {
-      const items = (profile.recent_attempts || []).filter((a) => a.verdict === "fail").slice(0, 5);
+      const items = [];
+      const seen = new Set();
+      (profile.recent_attempts || []).filter((a) => a.verdict === "fail").forEach((a) => {
+        if (seen.has(a.exercise_id)) return;
+        seen.add(a.exercise_id);
+        items.push({ id: a.exercise_id, title: a.title, reason: a.error_class || "未通过", from: "" });
+      });
+      (profile.exam_wrong || []).forEach((a) => {
+        if (seen.has(a.exercise_id)) return;
+        seen.add(a.exercise_id);
+        items.push({ id: a.exercise_id, title: a.title, reason: "考试/作业做错",
+                     from: a.assignment_title || "" });
+      });
       $("#wrongbook").innerHTML = items.length
-        ? items.map((a) => `<div class="exercise"><span class="idx">#${a.exercise_id}</span>
-            <span>${esc(a.title || "")}</span><span class="status tag-fail">${esc(a.error_class || "未通过")}</span>
-            <a class="muted" href="/study/practice/${a.exercise_id}">重做</a></div>`).join("")
+        ? items.slice(0, 5).map((a) => `<div class="exercise"><span class="idx">#${a.id}</span>
+            <span>${esc(a.title || "")}${a.from ? `<br><span class="muted">${esc(a.from)}</span>` : ""}</span>
+            <span class="status tag-fail">${esc(a.reason)}</span>
+            <a class="muted" href="/study/practice/${a.id}">重做</a></div>`).join("")
         : "还没有错题，保持住。";
     }
 

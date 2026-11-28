@@ -405,6 +405,7 @@ def my_profile(request: Request):
     passed = sum(1 for a in attempts if a["verdict"] == "pass")
     return {"ok": True, "mastery": store().get_mastery(user["id"]),
             "recent_attempts": [_attempt_dict(a) for a in attempts[:10]],
+            "exam_wrong": list(store().exam_progress(user["id"])["wrong"].values())[:10],
             "stats": {"attempts": total, "passed": passed}}
 
 

@@ -61,10 +61,19 @@ const CME = (() => {
 
   function typeset(el, tries = 0) {
     if (window.MathJax && window.MathJax.typesetPromise) {
-      window.MathJax.typesetPromise(el ? [el] : undefined).catch(() => {});
+      const run = () => {
+        try { window.MathJax.typesetPromise(el ? [el] : undefined).catch(() => {}); }
+        catch (e) { /* 渲染失败不影响正文 */ }
+      };
+      const startup = window.MathJax.startup && window.MathJax.startup.promise;
+      if (startup) {
+        startup.then(run).catch(run);
+        // 有些页面在 MathJax 启动完成前就填了 DOM，补一次延迟渲染
+        setTimeout(run, 800);
+      } else setTimeout(run, 500);
       return;
     }
-    if (tries < 8) setTimeout(() => typeset(el, tries + 1), 500);
+    if (tries < 40) setTimeout(() => typeset(el, tries + 1), 500);
   }
 
   function esc(text) {

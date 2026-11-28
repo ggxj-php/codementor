@@ -244,6 +244,7 @@ class EduStore:
             marks = ",".join("?" for _ in allowed)
             courses = [dict(r) for r in conn.execute(
                 f"SELECT * FROM courses WHERE id IN ({marks}) ORDER BY id", tuple(allowed))]
+            exam_passed = {k for k, v in self.exam_progress(user_id)["status"].items() if v == "passed"}
             for course in courses:
                 course["chapters"] = conn.execute(
                     "SELECT COUNT(*) AS n FROM chapters WHERE course_id = ?", (course["id"],)
@@ -252,13 +253,18 @@ class EduStore:
                     "SELECT COUNT(*) AS n FROM exercises x JOIN chapters c ON c.id = x.chapter_id "
                     "WHERE c.course_id = ?", (course["id"],)
                 ).fetchone()["n"]
-                course["done_exercises"] = conn.execute(
-                    "SELECT COUNT(DISTINCT a.exercise_id) AS n FROM attempts a "
+                attempt_passed = {r["exercise_id"] for r in conn.execute(
+                    "SELECT DISTINCT a.exercise_id FROM attempts a "
                     "JOIN exercises x ON x.id = a.exercise_id "
                     "JOIN chapters c ON c.id = x.chapter_id "
                     "WHERE c.course_id = ? AND a.user_id = ? AND a.verdict = 'pass'",
                     (course["id"], user_id),
-                ).fetchone()["n"]
+                )}
+                course_ex = {r["id"] for r in conn.execute(
+                    "SELECT x.id FROM exercises x JOIN chapters c ON c.id = x.chapter_id "
+                    "WHERE c.course_id = ?", (course["id"],)
+                )}
+                course["done_exercises"] = len(attempt_passed | (exam_passed & course_ex))
                 total = course["total_exercises"] or 1
                 course["progress"] = round(course["done_exercises"] / total, 3)
                 course["mastery"] = self._avg_mastery(conn, user_id, course["id"])
@@ -284,12 +290,62 @@ class EduStore:
                 scores.append(hit["score"])
         return round(sum(scores) / len(scores), 3) if scores else 0.0
 
+    def exam_progress(self, user_id: int) -> dict:
+        """把考试/作业答卷里的题目也算进“做过/通过/错题本”。
+
+        返回 {status: {exercise_id: "passed"|"attempted"},
+              wrong: {exercise_id: {....}}}，同一题多次取最近一次。
+        """
+        status = {}
+        wrong = {}
+        with self.conn() as conn:
+            rows = conn.execute(
+                "SELECT s.assignment_id, s.details, s.answers, s.submitted_at, "
+                "a.title, a.kind, a.exercise_ids, a.questions "
+                "FROM exam_submissions s JOIN assignments a ON a.id = s.assignment_id "
+                "WHERE s.user_id = ? AND s.status != 'doing' "
+                "ORDER BY s.submitted_at DESC", (user_id,)
+            ).fetchall()
+            for row in rows:
+                ids = _loads(row["exercise_ids"], [])
+                details = _loads(row["details"], [])
+                answers = _loads(row["answers"], [])
+                for idx, detail in enumerate(details):
+                    if idx >= len(ids):
+                        continue
+                    ex_id = int(ids[idx])
+                    if ex_id in status:
+                        continue
+                    ok = bool(detail.get("ok"))
+                    status[ex_id] = "passed" if ok else "attempted"
+                    if ok or detail.get("pending"):
+                        continue
+                    ex = conn.execute("SELECT title, stem, type, options FROM exercises WHERE id = ?",
+                                      (ex_id,)).fetchone()
+                    if not ex:
+                        continue
+                    wrong[ex_id] = {
+                        "exercise_id": ex_id,
+                        "title": ex["title"],
+                        "stem": ex["stem"],
+                        "type": ex["type"],
+                        "options": _loads(ex["options"], []),
+                        "answer": answers[idx] if idx < len(answers) else "",
+                        "score": round(float(detail.get("score") or 0), 3),
+                        "assignment_id": row["assignment_id"],
+                        "assignment_title": row["title"],
+                        "kind": row["kind"],
+                        "submitted_at": row["submitted_at"],
+                    }
+        return {"status": status, "wrong": wrong}
+
     def outline(self, course_id: int, user_id: int, include_private: bool = False) -> dict:
         with self.conn() as conn:
             course = conn.execute("SELECT * FROM courses WHERE id = ?", (course_id,)).fetchone()
             if not course:
                 return {}
             chapters = []
+            exam = self.exam_progress(user_id)["status"]
             for chapter in conn.execute(
                 "SELECT * FROM chapters WHERE course_id = ? ORDER BY order_no, id", (course_id,)
             ):
@@ -307,9 +363,10 @@ class EduStore:
                         "SELECT 1 FROM attempts WHERE user_id = ? AND exercise_id = ? LIMIT 1",
                         (user_id, row["id"]),
                     ).fetchone()
-                    if passed:
+                    exam_status = exam.get(row["id"])
+                    if passed or exam_status == "passed":
                         status = "passed"
-                    elif tried:
+                    elif tried or exam_status == "attempted":
                         status = "attempted"
                     exercises.append({
                         "id": row["id"],
