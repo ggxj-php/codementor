@@ -17,7 +17,7 @@ window.UI_TEXT = {
   restarting: '服务刚重启，等一秒再试…',
   copyInvite: '邀请码已复制',
   copyFailed: '复制失败，手动记一下：{code}',
-  passwordSaved: '密码改好啦',
+  passwordSaved: '密码已修改',
 
   /* ---------- 会话 ---------- */
   newSessionFailed: '开新会话失败：{reason}',
@@ -48,7 +48,7 @@ window.UI_TEXT = {
   resendEmpty: '这条消息没有能重发的内容',
 
   /* ---------- 意见反馈 ---------- */
-  issueSent: '反馈提交好啦，处理完在「我提过的」里看结果',
+  issueSent: '反馈已提交，处理结果可在「我提过的」查看',
 
   /* ---------- 后台 ---------- */
   adminSaved: '存好了',
