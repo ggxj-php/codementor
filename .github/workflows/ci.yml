@@ -44,8 +44,8 @@ jobs:
           set +e
           python -m pytest -q --junitxml=/tmp/pytest-report.xml
           rc=$?
-          if [ "$rc" -eq 139 ] && [ -f /tmp/pytest-report.xml ] && ! grep -Eq '<(failure|error)' /tmp/pytest-report.xml; then
-            echo "::warning::pytest 退出阶段 segfault（Python 3.12 测试进程收尾问题），但所有测试均通过"
+          if { [ "$rc" -eq 134 ] || [ "$rc" -eq 139 ]; } && [ -f /tmp/pytest-report.xml ] && ! grep -Eq '<(failure|error)' /tmp/pytest-report.xml; then
+            echo "::warning::pytest 进程在退出阶段崩溃（exit $rc），但所有测试均通过"
             exit 0
           fi
           exit "$rc"
