@@ -210,7 +210,7 @@ def sysinfo_state(request: Request):
 
 @router.get("/api/admin/traffic")
 def traffic_state(request: Request, days: int = 7, overseas: int = 0,
-                  scanners: int = 1, site: str = "www"):
+                  scanners: int = 1, site: str = "all"):
     """访问日志统计：页面访问 / 独立 IP / 地区分布 / 热门路径 / 状态码。
 
     口径和命令行版脚本一样：排掉本机、扫描器、腾讯网段，
