@@ -45,43 +45,43 @@
         </div>
       </section>
 
-      <section class="nav-group" data-group="模型与接口">
+      <section class="nav-group" data-group="AI 模型服务">
         <button type="button" class="nav-head">
-          <span class="nav-text">模型与接口</span>
+          <span class="nav-text">AI 模型服务</span>
           <i class="caret" aria-hidden="true"></i>
         </button>
         <div class="nav-items">
-          <button type="button" class="nav-item" data-view="models" title="模型">
-            <span class="nav-text">模型</span>
+          <button type="button" class="nav-item" data-view="models" title="对话模型">
+            <span class="nav-text">对话模型</span>
           </button>
-          <button type="button" class="nav-item" data-view="keys" title="接口与 Key">
-            <span class="nav-text">接口与 Key</span>
+          <button type="button" class="nav-item" data-view="keys" title="模型密钥">
+            <span class="nav-text">模型密钥</span>
           </button>
-          <button type="button" class="nav-item" data-view="embed" title="向量模型">
-            <span class="nav-text">向量模型</span>
+          <button type="button" class="nav-item" data-view="embed" title="讲义向量">
+            <span class="nav-text">讲义向量</span>
           </button>
-          <button type="button" class="nav-item" data-view="tools" title="工具开关">
-            <span class="nav-text">工具开关</span>
+          <button type="button" class="nav-item" data-view="tools" title="助教工具">
+            <span class="nav-text">助教工具</span>
           </button>
-          <button type="button" class="nav-item" data-view="config" title="配置总览">
-            <span class="nav-text">配置总览</span>
+          <button type="button" class="nav-item" data-view="config" title="系统配置">
+            <span class="nav-text">系统配置</span>
           </button>
         </div>
       </section>
 
 
 
-      <section class="nav-group" data-group="文件">
+      <section class="nav-group" data-group="课程资料">
         <button type="button" class="nav-head">
-          <span class="nav-text">文件</span>
+          <span class="nav-text">课程资料</span>
           <i class="caret" aria-hidden="true"></i>
         </button>
         <div class="nav-items">
-          <button type="button" class="nav-item" data-view="knowledge" title="知识库文档">
-            <span class="nav-text">知识库文档</span>
+          <button type="button" class="nav-item" data-view="knowledge" title="课程讲义">
+            <span class="nav-text">课程讲义</span>
           </button>
-          <button type="button" class="nav-item" data-view="workspace" title="工作区文件">
-            <span class="nav-text">工作区文件</span>
+          <button type="button" class="nav-item" data-view="workspace" title="临时文件">
+            <span class="nav-text">临时文件</span>
           </button>
         </div>
       </section>
@@ -206,12 +206,12 @@
         </div>
       </section>
 
-      <!-- ---------- 技能包 ---------- -->
+      <!-- ---------- 扩展能力 ---------- -->
       <section class="view" data-view="skills" hidden>
         <div class="card">
-          <h2>技能包（Agent Skills）</h2>
+          <h2>扩展能力</h2>
           <p class="hint">
-            技能包是某个专门任务的完整工作流：一个目录里有 <code>SKILL.md</code>（工作流说明）
+            扩展能力是某个专门任务的完整工作流：一个目录里有 <code>SKILL.md</code>（工作流说明）
             加上脚本、模板。装好后模型会用 <code>list_skills</code> 发现它，需要时自己加载。
             这里的开关只影响模型能不能用，不会删除文件。
           </p>
@@ -376,7 +376,7 @@
           <label>图片模型（消息里带图片的那一轮）
             <input id="vision-model" list="model-list" placeholder="deepseek-flash" autocomplete="off">
           </label>
-          <label>检索翻译模型（查知识库时把中文问题翻成英文关键词；留空就跟聊天模型一样）
+          <label>检索翻译模型（查课程讲义时把中文问题翻成英文关键词；留空就跟聊天模型一样）
             <input id="translate-model" list="model-list" placeholder="留空 = 跟聊天模型一样"
                    autocomplete="off">
           </label>
@@ -398,7 +398,7 @@
             聊天页那个「上下文 xx%」和自动压缩都按这个数算，照模型的官方文档填
             （DeepSeek V3 是 64K / 128K，官方长上下文版才到 1M；填错了只影响压得早晚）。<br>
             历史用到窗口的 <b>80%</b>（<code>config.py</code> 里的
-            <code>CONTEXT_COMPRESS_AT</code>）时，助手会把较早那段聊过的内容交给模型压成
+            <code>CONTEXT_COMPRESS_AT</code>）时，AI 助教会把较早那段聊过的内容交给模型压成
             一段摘要，只留最近几条原文，免得请求被模型以「超长」直接拒掉。
             压缩用的就是上面那个聊天模型。<br>
             <b>填大了比填小了危险</b>：填大了会把压缩推迟到模型真正吃不下的时候，那一轮直接被
@@ -408,11 +408,11 @@
         </div>
       </section>
 
-      <!-- ---------- 系统提示词（人设） ---------- -->
-      <!-- ---------- 配置总览 ---------- -->
+      <!-- ---------- 系统提示词（教学风格） ---------- -->
+      <!-- ---------- 系统配置 ---------- -->
       <section class="view" data-view="config" hidden>
         <div class="card">
-          <h2>配置总览</h2>
+          <h2>系统配置</h2>
           <p class="hint">
             所有「部署时可调」的设置都在这儿，<b>只读</b>。每项都标了：
             当前值 · 默认值 · 在哪改 · 改完要不要重启。<br>
@@ -424,14 +424,14 @@
         </div>
       </section>
 
-      <!-- ---------- 工具开关 ---------- -->
+      <!-- ---------- 助教工具 ---------- -->
       <section class="view" data-view="tools" hidden>
         <div class="card">
-          <h2>工具开关</h2>
+          <h2>助教工具</h2>
           <p class="hint">
             工具是多轮对话里的「手」。用不上的组关掉，模型就不会乱调、也省 token。
             <b>关掉之后模型看不到这些工具的定义</b>，硬调也会被拦。<br>
-            基础组建议别关（读写文件、发表情包都靠它）。改完下一轮对话立刻生效。
+            基础组建议别关（读写文件、发互动表情都靠它）。改完下一轮对话立刻生效。
           </p>
           <div class="tool-groups" id="tool-groups"></div>
           <p class="hint" id="tools-msg" hidden></p>
@@ -469,16 +469,16 @@
         <div class="card">
           <h2>系统提示词</h2>
           <p class="hint">
-            这是每个新会话历史里的第一条，决定助手怎么说话、守哪些规矩。<br>
+            这是每个新会话历史里的第一条，决定AI 助教怎么说话、守哪些规矩。<br>
             框里显示的是<b>当前生效</b>的那份——没改过就是 <code>config.py</code> 里内置的那份。
             <b>改完点保存，新开的会话立刻就是新的</b>，不用重启服务；
-            已经在聊的会话还留着旧的（那条消息在开会话时就定下来了，想让老会话换人设得点「新会话」）。<br>
+            已经在聊的会话还留着旧的（那条消息在开会话时就定下来了，想让老会话换教学风格得点「新会话」）。<br>
             改过的存在 <code>admin.json</code> 里（不进 git），所以更新代码不会把它冲掉；
             想回到内置的就点「恢复内置的」。
           </p>
           <label>提示词正文（<span id="prompt-count">0</span> / <span id="prompt-limit">40000</span> 字）
             <textarea id="prompt-text" rows="18" spellcheck="false"
-                      placeholder="点这里改助手的人设…"></textarea>
+                      placeholder="点这里改AI 助教的教学风格…"></textarea>
           </label>
           <div class="btn-row">
             <button type="button" id="save-prompt">保存提示词</button>
@@ -487,18 +487,18 @@
           <p class="hint" id="prompt-state"></p>
           <p class="hint">
             改的时候留意这几条（内置那份里标着「【重要】」的）：<br>
-            助手每轮回复至少要发一张表情包（<code>send_sticker</code>）；代码要完整写进回答，
+            AI 助教每轮回复至少要发一张互动表情（<code>send_sticker</code>）；代码要完整写进回答，
             不能只丢在 workspace 里；workspace 只是临时测试区，跑完要把自己写的临时文件删掉；<br>
-            数学式子不许用 LaTeX 源码；写代码只准碰 workspace 里的东西；去知识库查过要带上出处文件名。<br>
-            删掉这些规矩助手就真会照做——所以改之前建议先把内置那份复制出来备份。
+            数学式子不许用 LaTeX 源码；写代码只准碰 workspace 里的东西；去课程讲义查过要带上出处文件名。<br>
+            删掉这些规矩AI 助教就真会照做——所以改之前建议先把内置那份复制出来备份。
           </p>
         </div>
       </section>
 
-      <!-- ---------- 接口与 Key ---------- -->
+      <!-- ---------- 模型密钥 ---------- -->
       <section class="view" data-view="keys" hidden>
         <div class="card">
-          <h2>接口与 Key</h2>
+          <h2>模型密钥</h2>
 
           <h3 class="sub">聊天</h3>
           <label>接口地址
@@ -544,17 +544,17 @@
           <p class="hint">
             聊天和图片两套互相独立：聊天用 GLM、图片用 DeepSeek 也行，各填各的 key 和地址。
             输入框留空表示「这项不改」，当前生效的值写在上面那行提示里。<br>
-            <b>检索翻译</b>是查知识库时把中文问题翻成英文关键词用的那一路，默认借聊天那套；
+            <b>检索翻译</b>是查课程讲义时把中文问题翻成英文关键词用的那一路，默认借聊天那套；
             想让它走另一家或者本机的小模型（省钱、也不怕限流），就把地址和 key 单独填上。<br>
             存下来立刻生效不用重启；key 不回显，也不显示头尾。
           </p>
         </div>
       </section>
 
-      <!-- ---------- 向量模型 ---------- -->
+      <!-- ---------- 讲义向量 ---------- -->
       <section class="view" data-view="embed" hidden>
         <div class="card">
-          <h2>向量模型（知识库检索用，可选）</h2>
+          <h2>讲义向量（讲义检索用，可选）</h2>
           <label class="switch">
             <input type="checkbox" id="embed-enabled">
             <span>启用向量检索（关掉就只用「原查询词 + 英文检索词」两路，不花钱）</span>
@@ -575,10 +575,10 @@
             <input id="embed-max-tokens" inputmode="numeric" autocomplete="off"
                    placeholder="自动探测">
           </label>
-          <button type="button" id="save-embed">保存向量模型</button>
+          <button type="button" id="save-embed">保存讲义向量</button>
           <p class="hint" id="embed-state"></p>
           <p class="hint">
-            这是给知识库检索用的，跟上面聊天 / 图片那两套没关系。<br>
+            这是给讲义检索用的，跟上面聊天 / 图片那两套没关系。<br>
             检索是三路一起用的：<b>原查询词匹配</b>管精确词（STM32F103、I2C、IEEE754 这种）；
             <b>英文检索词</b>会把中文问题翻成英文关键词去查英文教材（用上面那个「检索翻译模型」）；
             <b>向量</b>管语义——换个说法、近义表达只有它认得出。<br>
@@ -589,7 +589,7 @@
             索引维度按 <code>EMBED_DIM</code> 校验（当前 <span id="embed-dim">?</span> 维），
             对不上会直接报错。<b>改完要重启服务才生效</b>（开关也算），而且会重新向量化一遍全库。<br>
             <b>「单条输入上限」是给小块模型的</b>：分块本来是按字数切的（500 字），跟你这个
-            向量模型能吃多长没关系。中文 500 字差不多 400~600 token，碰上 512 / 256 / 128
+            讲义向量能吃多长没关系。中文 500 字差不多 400~600 token，碰上 512 / 256 / 128
             窗口的小模型就会超——轻则被它静默截断（块尾巴永远搜不到、还不报错），重则整个
             接口 400、向量那一路直接关掉。留空就<b>自动探测</b>一次（发两条比它自己报的用量，
             探得出来按它收口，探不出来按不限），也可以自己填。改了得重建索引，下面会显示用了多少。
@@ -613,7 +613,7 @@
         </div>
       </section>
 
-      <!-- ---------- 表情包库 ---------- -->
+      <!-- ---------- 互动素材 ---------- -->
       <section class="view" data-view="stickers" hidden>
         <div class="card">
           <h2>批量导入（zip 压缩包）</h2>
@@ -646,15 +646,15 @@
         </div>
 
         <div class="card">
-          <h2>库里的表情包（<span id="sticker-total">?</span> 张）</h2>
+          <h2>库里的互动表情（<span id="sticker-total">?</span> 张）</h2>
           <div id="sticker-library"></div>
         </div>
       </section>
 
-      <!-- ---------- 知识库文档 ---------- -->
+      <!-- ---------- 课程讲义 ---------- -->
       <section class="view" data-view="knowledge" hidden>
         <div class="card">
-          <h2>上传文档到知识库</h2>
+          <h2>上传课程讲义</h2>
           <label>目标路径（相对 knowledge/，可以带子目录）
             <input id="kn-path" placeholder="books/新教材.pdf" autocomplete="off">
           </label>
@@ -663,7 +663,7 @@
           </label>
           <button type="button" id="kn-upload">上传</button>
           <p class="hint">
-            <code>knowledge/</code> 就是助手检索用的那堆原始文档。传到子目录（比如
+            <code>knowledge/</code> 就是AI 助教检索用的那堆原始文档。传到子目录（比如
             <code>books/</code>）也能被扫到。<br>
             <b>传完 / 删完会自动重启服务重新建索引</b>——索引是进程内建的（见
             <code>kb/index.py</code>），不重启看不到新文件；连着传好几个只会重启一次
@@ -679,7 +679,7 @@
         </div>
       </section>
 
-      <!-- ---------- 工作区文件 ---------- -->
+      <!-- ---------- 临时文件 ---------- -->
       <section class="view" data-view="workspace" hidden>
         <div class="card">
           <h2>上传到 workspace</h2>
@@ -691,7 +691,7 @@
           </label>
           <button type="button" id="ws-upload">上传</button>
           <p class="hint">
-            助手的文件工具读写的就是这里（她自己的临时工作区）。传取证样本、数据集、待分析的
+            AI 助教的文件工具读写的就是这里（她自己的临时临时文件）。传取证样本、数据集、待分析的
             文件进来都行，单个文件上限 100MB。路径写相对路径，比如 <code>samples/dump.bin</code>。
           </p>
         </div>
@@ -730,7 +730,7 @@
             而且这台机器连得上那个站点。<b>只 clone 了其中一个也没关系</b>：仓库里找不到
             对应厂家的 remote 时，会直接用 <code>config.py</code> 里那份镜像地址去拉
             （只读，不改你本地的 remote 配置）。<br>
-            <b>你自己传的表情包和知识库文档不会被更新弄丢</b>：它们都是没进 git 的新文件，
+            <b>你自己传的互动表情和课程讲义不会被更新弄丢</b>：它们都是没进 git 的新文件，
             <code>pull</code> 只动仓库里跟踪着的那批文件，碰不到它们。真正会被拦下来的是
             「你手动删/改过仓库里自带的那批文件」——那种情况更新会拒绝快进并把原因写出来，
             不会硬来。
