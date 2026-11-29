@@ -102,26 +102,10 @@ def obs_health() -> dict:
 
 def lts_health() -> dict:
     try:
-        from huaweicloudsdklts.v2 import LtsClient
-        from huaweicloudsdklts.v2.model import ListLogGroupsRequest
-        from huaweicloudsdklts.v2.region.lts_region import LtsRegion
-
-        ak = _env("HUAWEI_AK")
-        sk = _env("HUAWEI_SK")
-        project_id = _env("HUAWEI_PROJECT_ID")
-        region = _env("HUAWEI_REGION", "cn-southwest-2")
-        if not all((ak, sk, project_id)):
-            return {"configured": False, "ok": False, "error": "缺少 HUAWEI_AK / HUAWEI_SK / HUAWEI_PROJECT_ID"}
-        from huaweicloudsdkcore.auth.credentials import BasicCredentials
-
-        client = LtsClient.new_builder() \
-            .with_credentials(BasicCredentials(ak, sk, project_id)) \
-            .with_region(LtsRegion.value_of(region)).build()
-        resp = client.list_log_groups(ListLogGroupsRequest())
-        names = [g.log_group_name for g in (resp.log_groups or [])]
-        return {"configured": True, "ok": "codementor-demo" in names, "groups": names[:10]}
-    except Exception as exc:                          # noqa: BLE001
-        return {"configured": True, "ok": False, "error": str(exc)[:200]}
+        from . import lts_log
+        return lts_log.health()
+    except Exception as exc:                         # noqa: BLE001
+        return {"configured": False, "ok": False, "error": str(exc)[:200]}
 
 
 def functiongraph_health() -> dict:

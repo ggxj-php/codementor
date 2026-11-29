@@ -29,3 +29,6 @@ websockets>=12
 
 playwright
 patchright
+
+# 华为云 LTS 日志上报 SDK 依赖
+loguru>=0.7

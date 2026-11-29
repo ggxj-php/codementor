@@ -112,7 +112,7 @@ AI 助教不是把整份数据库塞进提示词，而是通过**工具调用**�
 | **MaaS / ModelArts Studio** | OpenAI 兼容接口提供对话、出题、简答评分、AI 可疑率复核 | `deck/llm.py`、`deck/edu/agents.py` |
 | **FunctionGraph** | 学生代码判题：无公网、限时限额，返回逐测试点结果 | `deck/edu/cloud.py`、`scripts/functiongraph_judge/` |
 | **OBS** | 讲义、生成物、评测报告/备份同步 | `deck/edu/cloud.py`、`scripts/obs_sync.py` |
-| **LTS** | 运行日志与健康检查 | `deck/edu/cloud.py`、后台「云服务」 |
+| **LTS** | 应用日志 / HTTP 访问日志异步上报；后台健康检查 | `deck/edu/lts_log.py`、`deck/edu/cloud.py` |
 | **ECS** | 部署 FastAPI + Nginx + SQLite/应用运行环境 | `Dockerfile`、`docker-compose.yml` |
 
 > 本地开发可以不装华为云 SDK：判题自动回退到受限子进程，存储回退本地文件。  
@@ -204,6 +204,11 @@ python scripts/seed_course.py
 EDU_JUDGE_BACKEND=functiongraph
 EDU_JUDGE_FUNCTION_URN=<functiongraph-urn>
 
+# LTS 日志（应用日志 + 访问日志；不配则只写本地）
+LTS_LOG_GROUP_ID=<lts-log-group-id>
+LTS_LOG_STREAM_ID=<lts-log-stream-id>
+LTS_ENDPOINT=https://lts-access.cn-southwest-2.myhuaweicloud.com:8102
+
 # 华为云凭据（比赛环境由 DEW/环境变量注入，不提交）
 HUAWEI_AK=<ak>
 HUAWEI_SK=<sk>
@@ -291,6 +296,7 @@ GitHub Actions 在 `main` 上运行：
 - 教师只能访问自己创建的课程；管理员才可跨课程管理
 - 学生只能看到样例测试点，隐藏测试点仅教师/管理员可见
 - 判题在 FunctionGraph（或本地受限子进程）运行，学生代码不进入主进程
+- 应用日志 / HTTP 访问日志通过华为云 LTS Producer SDK 异步上报，LTS 不可用时自动回退本地日志
 - AI 助教只查当前登录用户自己的学习数据；参考答案只用于内部判断，不直接下发
 - 演示数据使用假名；比赛环境与生产环境隔离
 

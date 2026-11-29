@@ -39,6 +39,7 @@ from ..tools import download as download_tool
 from ..tools import render as render_tool
 from . import stickers
 from .admin import router as admin_router
+from ..edu import lts_log
 from .content import router as content_router
 from .issues import router as issues_router
 from .live import hub, stream_turn
@@ -187,6 +188,10 @@ def _start_upload_sweeper(interval=300):
 async def lifespan(_app):
     db.init()                        # 建表（幂等）
     try:
+        lts_log.install()
+    except Exception as exc:         # noqa: BLE001
+        print(f"[lts] 初始化日志上报失败，保留本地日志：{exc}", flush=True)
+    try:
         # 第一次启动建默认人设（老的 prompt 会迁到 personas/deck/）
         if persona_mod.ensure_default():
             print("[persona] 已生成默认人设 personas/taffy", flush=True)
@@ -211,6 +216,23 @@ app.include_router(admin_router)
 app.include_router(content_router)
 app.include_router(issues_router)
 app.include_router(edu_router)
+
+
+@app.middleware("http")
+async def lts_access_log(request, call_next):
+    """把 API / 页面访问写入华为云 LTS（不可用时自动只留本地日志）。"""
+    started = time.time()
+    response = await call_next(request)
+    path = request.url.path
+    if not path.startswith("/static/") and path != "/favicon.ico":
+        try:
+            lts_log.emit("http_request", method=request.method, path=path,
+                         status=response.status_code,
+                         ms=round((time.time() - started) * 1000, 1),
+                         ip=(request.client.host if request.client else ""))
+        except Exception:            # noqa: BLE001
+            pass
+    return response
 
 
 @app.middleware("http")
