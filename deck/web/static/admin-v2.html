@@ -9,6 +9,8 @@
     .admin-tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
     .admin-tabs button { border:1px solid var(--line); background:#fff; border-radius:10px; padding:8px 14px; cursor:pointer; }
     .admin-tabs button.active { background:#eef3ff; border-color:#b9cdfb; color:#2f5fd0; font-weight:600; }
+    .admin-tabs .admin-system-link { margin-top:8px; padding:9px 12px; border:1px dashed #b9cdfb; border-radius:10px; color:#2f5fd0; font-size:13px; text-align:center; }
+    .admin-tabs .admin-system-link:hover { background:#eef3ff; }
     .admin-panel { display:none; }
     .admin-panel.active { display:block; }
     .form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
@@ -36,6 +38,7 @@
       <button data-tab="dashboard">学情看板</button>
       <button data-tab="users">用户</button>
       <button data-tab="services">云服务</button>
+      <a href="/admin/system" id="system-admin-link" class="admin-system-link" hidden>系统后台 ↗</a>
     </nav>
     <div class="admin-main">
 
@@ -705,7 +708,9 @@
         if (!me.user.is_admin && !me.user.is_teacher) { location.href = "/"; return; }
         currentUser = me.user;
         $("#who").textContent = me.user.name + (me.user.is_admin ? "（管理员）" : "（教师）");
-        if (!me.user.is_admin) {
+        if (me.user.is_admin) {
+          $("#system-admin-link").hidden = false;
+        } else {
           $$('[data-tab="users"], [data-tab="services"]').forEach((b) => { b.style.display = "none"; });
         }
         await loadContent();

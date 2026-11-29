@@ -119,6 +119,18 @@ def admin_page(request: Request):
     return FileResponse(os.path.join(STATIC_DIR, "admin-v2.html"))
 
 
+@router.get("/admin/system")
+def system_admin_page(request: Request):
+    """原项目的完整系统后台：只给真管理员，不再通过 8000 端口直连。"""
+    user = _current_user(request)
+    if not user:
+        return RedirectResponse(url="/login?next=/admin/system", status_code=303)
+    if not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="需要管理员权限")
+    return FileResponse(os.path.join(STATIC_DIR, "admin.html"),
+                        headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
+
+
 @router.get("/api/admin/state")
 def state(request: Request):
     _require(request)
