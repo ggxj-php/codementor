@@ -33,15 +33,14 @@ from .. import auth, captcha, cleanup, context, db, settings, store, uploads
 from .. import persona as persona_mod
 from ..config import CONTEXT_COMPRESS_AT, GENERATED_TTL_HOURS
 from ..core import DeckAgent
+from ..edu import lts_log
 from ..edu.api import router as edu_router
 from ..kb import warmup
 from ..tools import download as download_tool
 from ..tools import render as render_tool
 from . import stickers
 from .admin import router as admin_router
-from ..edu import lts_log
 from .content import router as content_router
-from .issues import router as issues_router
 from .live import hub, stream_turn
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -214,7 +213,6 @@ if os.path.isdir("/usr/share/novnc"):
     app.mount("/novnc", StaticFiles(directory="/usr/share/novnc", html=True), name="novnc")
 app.include_router(admin_router)
 app.include_router(content_router)
-app.include_router(issues_router)
 app.include_router(edu_router)
 
 
