@@ -66,7 +66,7 @@ LOOPBACK = ("127.0.0.1", "::1", "localhost")
 # 裸 IP 和随机 Host 头都落到默认 server（API 站）。
 # 域名**不写死**：从 config 读（.env 里的 TAFFY_SITE_WWW / TAFFY_SITE_API），
 # 默认是占位域名，换部署只改环境变量，不用动代码。
-SITE_LABELS = {SITE_WWW: SITE_WWW, SITE_API: SITE_API}
+SITE_LABELS = {SITE_WWW: "主站", SITE_API: "API 站"}
 SITE_BASE = SITE_WWW.split(".", 1)[1] if "." in SITE_WWW else SITE_WWW
 SITE_ALIASES = {
     "www": SITE_WWW, "api": SITE_API, "all": "all", "": SITE_WWW,
