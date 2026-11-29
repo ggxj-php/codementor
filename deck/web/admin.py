@@ -127,7 +127,8 @@ def system_admin_page(request: Request):
         return RedirectResponse(url="/login?next=/admin/system", status_code=303)
     if not user.get("is_admin"):
         raise HTTPException(status_code=403, detail="需要管理员权限")
-    return FileResponse(os.path.join(STATIC_DIR, "admin.html"),
+    # 系统后台直接复用当前项目的管理界面；旧 Agent Deck 后台不再对外提供
+    return FileResponse(os.path.join(STATIC_DIR, "admin-v2.html"),
                         headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
 
@@ -774,14 +775,28 @@ class UserCreate(BaseModel):
     password: str = ""
     is_admin: bool = False
     note: str = ""
+    role: str = "student"
+    approval_status: str = "approved"
+    school: str = ""
+    department: str = ""
+    real_name: str = ""
+    phone: str = ""
 
 
 @router.post("/api/admin/users")
 def create_user(req: UserCreate, request: Request):
     """管理员直接开号（不用邀请码）。"""
     _require(request)
-    user, err = auth.create_user(req.name, req.password, invited_by="admin",
-                                 is_admin=req.is_admin, note=req.note)
+    role = (req.role or "student").strip().lower()
+    if role not in ("student", "teacher", "admin"):
+        role = "student"
+    user, err = auth.create_user(
+        req.name, req.password, invited_by="admin",
+        is_admin=(role == "admin" or req.is_admin), note=req.note,
+        role=role, approval_status=req.approval_status or "approved",
+        school=req.school, department=req.department,
+        real_name=req.real_name, phone=req.phone,
+    )
     if err:
         raise HTTPException(status_code=400, detail=err)
     return {"ok": True, "user": auth.public_user(user)}
