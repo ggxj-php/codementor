@@ -1,4 +1,4 @@
-/* 兜底：万一脚本某一行抛异常，别让人卡在「看看钥匙…」——
+/* 兜底：万一脚本某一行抛异常，别让人卡在「状态加载中…」——
    至少把登录框放出来，而不是白屏干瞪眼。 */
 window.addEventListener('error', () => {
   const status = document.getElementById('status');
@@ -735,14 +735,14 @@ function renderTraffic(info) {
   // 按天趋势
   const days = info.per_day || [];
   if (!days.length) {
-    trafficDaysEl.innerHTML = '<div class="hint">这段时间没有记录喵</div>';
+    trafficDaysEl.innerHTML = '<div class="hint">暂无记录</div>';
     trafficDaysHintEl.textContent = '';
   } else {
     const max = Math.max(1, ...days.map((d) => d.requests));
     trafficDaysEl.innerHTML = days.map((d) => {
       const h = Math.max(3, Math.round((d.requests / max) * 100));
       const title = `${d.date}：${d.requests} 次请求 / PV ${d.pv} / ${d.ips} 个 IP / 聊天 ${d.chat}`;
-      // 手机没有 hover，所以整根柱子做成可点的，明细显示在下面那行
+      // 手机没有 hover，所以整根柱状条做成可点的，明细显示在下面那行
       return `<div class="day-col" role="button" tabindex="0" title="${title}"
                    data-date="${d.date}" data-req="${d.requests}" data-pv="${d.pv}"
                    data-ips="${d.ips}" data-chat="${d.chat}">
@@ -751,7 +751,7 @@ function renderTraffic(info) {
         <div class="day-label">${d.date.slice(5)}</div>
       </div>`;
     }).join('');
-    trafficDaysHintEl.textContent = '柱高按「总请求数」；点一下柱子，当天的明细显示在下面（电脑上也可以悬停）。';
+    trafficDaysHintEl.textContent = '高度表示总请求数；点击柱状图查看当天明细。';
     // 默认把最后一天选中，手机上一进来就有数看
     paintDayDetail(trafficDaysEl.lastElementChild);
   }
@@ -786,7 +786,7 @@ function paintDayDetail(col) {
   if (!trafficDayDetailEl) return;
   trafficDaysEl.querySelectorAll('.day-col').forEach((c) => c.classList.toggle('on', c === col));
   if (!col || !col.dataset.date) {
-    trafficDayDetailEl.textContent = '点柱子看当天明细';
+    trafficDayDetailEl.textContent = '点击柱状图查看当天明细';
     return;
   }
   const d = col.dataset;
@@ -1275,7 +1275,7 @@ async function deleteSticker(name) {
   try {
     const data = await api('/api/admin/stickers/delete', { name });
     renderStickers(data.library);
-    flash(`删掉啦：${data.removed}`, true);
+    flash(`已删除：${data.removed}`, true);
   } catch (err) {
     guard(err);
   }
@@ -1298,7 +1298,7 @@ async function uploadSticker() {
     const data = await apiUpload(`/api/admin/stickers/upload?name=${encodeURIComponent(name)}`, file);
     renderStickers(data.library);
     stickerFileEl.value = '';
-    flash(`收下啦：${data.name}（${fmtSize(data.size)}）`, true);
+    flash(`已上传：${data.name}（${fmtSize(data.size)}）`, true);
   } catch (err) {
     guard(err);
   } finally {
@@ -1809,7 +1809,7 @@ promptTextEl.addEventListener('input', paintPromptCount);
 savePromptEl.addEventListener('click', async () => {
   const text = promptTextEl.value.trim();
   if (!text) {
-    flash('提示词不能空着喵——想用回内置的点「恢复内置的」', false);
+    flash('提示词不能为空；想恢复默认请点「恢复内置的」', false);
     return;
   }
   savePromptEl.disabled = true;
