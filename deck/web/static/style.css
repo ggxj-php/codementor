@@ -3667,3 +3667,21 @@ body.admin .traffic-opt { color: #5b6b7a; }
   body.admin .card .seg { width: 100%; }
   body.admin .card .seg button { flex: 1; padding: 8px 6px; }
 }
+
+/* 系统后台用户管理：角色 / 审批 / 学校 */
+body.admin .user-create-row select {
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+body.admin .user-create-row select:focus { border-color: var(--pink); outline: none; }
+body.admin .user-table td .hint { margin: 2px 0 0; font-size: 11px; }
+body.admin .user-table .user-name { min-width: 120px; }
+@media (max-width: 760px) {
+  body.admin .user-create-row select { flex: 1 1 120px; }
+}
