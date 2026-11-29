@@ -483,37 +483,10 @@ function render(state) {
 
 /* 后台也跟着身份卡走：标题、顶栏名字、头像、网页图标、主题色 */
 async function loadBranding() {
-  try {
-    const resp = await fetch('/api/persona', { cache: 'no-store' });
-    if (!resp.ok) return;
-    const info = await resp.json();
-    const name = info.name || '助手';
-    document.title = `${name} 后台`;
-    const nameEl = document.getElementById('top-name');
-    if (nameEl) nameEl.textContent = `${name} 后台`;
-    const avatarEl = document.getElementById('top-avatar');
-    if (avatarEl && info.avatar) {
-      avatarEl.src = info.avatar;
-      avatarEl.alt = name;
-    }
-    if (info.icon) {
-      // 和聊天页一样：重建 link + 时间戳，不然浏览器会一直用旧的图标
-      const full = info.icon + (info.icon.includes('?') ? '&' : '?') + 'v=' + Date.now();
-      document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"], link[rel^="icon"]')
-        .forEach((node) => node.remove());
-      const link = document.createElement('link');
-      link.rel = 'icon';
-      link.href = full;
-      document.head.appendChild(link);
-    }
-    if (info.theme) {
-      applyThemeColor(info.theme);
-      const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.content = info.theme;
-    }
-  } catch (err) {
-    /* 拿不到就用写死的助手，不影响后台使用 */
-  }
+  // 身份卡已移除：系统后台使用固定的品牌名，不再按人设换主题
+  document.title = '码上学 · 系统后台';
+  const nameEl = document.getElementById('top-name');
+  if (nameEl) nameEl.textContent = '码上学 · 系统后台';
 }
 
 /* 把 #rrggbb 主题色换算成浅/深档，覆盖后台用的那几个 CSS 变量 */
@@ -564,7 +537,7 @@ async function load(message) {
     loadBranding();
     loadCapabilities();
     refreshIssueBadge();
-    flash(message || '已登录', true);
+    flash(message || '管理员控制台', true);
   } catch (err) {
     showLogin(err && err.status === 401 ? '先输口令' : err.message);
   }

@@ -3394,3 +3394,139 @@ body.admin .card button.tiny.danger {
 
 #issue-msg { color: #c0392b; }
 #issue-msg.ok { color: #1f8a5b; }
+
+/* ===== 系统后台：对齐码上学新版视觉（白底 / 蓝色 / 圆角卡片） ===== */
+body.admin {
+  --pink: #2f6be6;
+  --pink-dark: #2f6be6;
+  --pink-deep: #1f4fb8;
+  --pink-pale: #eef4ff;
+  --pink-mist: #ffffff;
+  --bg: #f4f6fb;
+  --line: #e3e8f0;
+  --ink: #1f2a37;
+  --ink-soft: #5b6b7a;
+  --radius: 16px;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: -apple-system, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+}
+body.admin .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+  box-shadow: none;
+  padding: 10px 18px;
+}
+body.admin .topbar .avatar { width: 34px; height: 34px; border: 1px solid var(--line); box-shadow: none; }
+body.admin .who .name { font-size: 16px; color: var(--ink); }
+body.admin .who .status { color: var(--ink-soft); font-size: 12px; }
+body.admin .new-chat,
+body.admin .new-chat.ghost {
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  border-radius: 9px;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: none;
+}
+body.admin .new-chat:hover { background: #f4f7ff; }
+body.admin .back-to-teacher { color: var(--blue, #2f6be6); text-decoration: none; }
+
+body.admin .admin-shell {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 18px 18px 40px;
+  gap: 18px;
+}
+body.admin .sidebar {
+  width: 210px;
+  top: 74px;
+  padding: 10px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 6px 22px rgba(31, 42, 55, .04);
+}
+body.admin .nav-head { padding: 8px 10px; border-radius: 8px; color: var(--ink-soft); font-size: 12px; letter-spacing: .2px; }
+body.admin .nav-head:hover { background: #f4f7ff; }
+body.admin .nav-item { padding: 9px 12px; border-radius: 9px; color: var(--ink); font-size: 13.5px; }
+body.admin .nav-item:hover { background: #f4f7ff; }
+body.admin .nav-item.on {
+  color: #2f5fd0;
+  background: #eef3ff;
+  font-weight: 600;
+  box-shadow: none;
+}
+body.admin .sidebar-tip { color: var(--ink-soft); margin: 12px 8px 2px; }
+body.admin .admin-main { padding-top: 0; }
+body.admin .view { gap: 14px; }
+body.admin .card {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(31, 42, 55, .03);
+}
+body.admin .card h2 { margin: 0 0 12px; font-size: 17px; color: var(--ink); }
+body.admin .card h3.sub { font-size: 13px; color: var(--ink-soft); margin: 16px 0 8px; }
+body.admin .card label { color: var(--ink-soft); font-size: 13px; }
+body.admin .card input,
+body.admin .card textarea,
+body.admin .card select {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--ink);
+}
+body.admin .card input:focus,
+body.admin .card textarea:focus,
+body.admin .card select:focus { border-color: var(--pink); background: #fff; }
+body.admin .card button {
+  border: 1px solid var(--pink);
+  border-radius: 9px;
+  padding: 8px 14px;
+  font-weight: 500;
+  color: #fff;
+  background: var(--pink);
+  box-shadow: none;
+}
+body.admin .card button:hover { background: #245bcc; border-color: #245bcc; }
+body.admin .card button.ghost { color: var(--ink); background: #fff; border-color: var(--line); }
+body.admin .card button.ghost:hover { background: #f4f7ff; }
+body.admin .card button.danger { background: #d64545; border-color: #d64545; }
+body.admin .card button.danger:hover { background: #bd3535; }
+body.admin .hint code { background: #f1f5fb; color: #2f5fd0; }
+body.admin .chips button { background: #f4f7ff; color: #2f5fd0; border-color: var(--line); }
+
+@media (max-width: 760px) {
+  body.admin .admin-shell { padding: 12px 10px 28px; }
+  body.admin .sidebar { width: 220px; border-radius: 0 16px 16px 0; }
+  body.admin .topbar { padding: 8px 10px; }
+  body.admin .topbar .avatar { display: none; }
+  body.admin .back-to-teacher { font-size: 12px; padding: 6px 9px; }
+}
+
+/* 系统后台仪表盘：蓝色数据卡，替换旧粉色 */
+body.admin .stat { background: #f8faff; border-color: var(--line); }
+body.admin .stat-value { color: #2f6be6; }
+body.admin .bar { background: #e9eef7; }
+body.admin .bar span { background: #2f6be6; }
+body.admin .bar span.warn { background: #f59e0b; }
+
+/* 后台整体滚动，不要被旧布局的 100vh/overflow:hidden 截断 */
+body.admin .admin-shell {
+  height: calc(100vh - 58px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+body.admin .sidebar { top: 0; }
+body.admin .admin-main { padding-bottom: 28px; }
+
+@media (max-width: 760px) {
+  body.admin .admin-shell { height: calc(100vh - 54px); }
+}
