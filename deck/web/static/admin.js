@@ -966,7 +966,7 @@ initIpSearch();
 
 const RISK_LABEL = { high: '高危', medium: '中危', low: '低危' };
 let riskBusy = false;
-let riskSite = 'all';   // 风险分析扫哪个站：all / www / api
+let riskSite = 'all';   // 风险分析固定扫全部日志，不再分站点
 
 function renderRiskList(data) {
   const list = document.getElementById('risk-list');
@@ -1029,13 +1029,6 @@ async function banFromList(btn) {
     btn.disabled = false;
   }
 }
-
-document.querySelectorAll('#risk-site button').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    riskSite = btn.dataset.site || 'all';
-    document.querySelectorAll('#risk-site button').forEach((b) => b.classList.toggle('on', b === btn));
-  });
-});
 
 const riskScanBtnEl = document.getElementById('risk-scan-btn');
 if (riskScanBtnEl) riskScanBtnEl.addEventListener('click', runRiskScan);
