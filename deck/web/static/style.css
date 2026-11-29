@@ -3633,3 +3633,37 @@ body.admin .back-to-teacher { border-color: #e6ebf3; }
   body.admin .admin-shell { height: calc(100vh - 56px); padding: 12px 10px 28px; }
   body.admin .sidebar { width: 232px; border-radius: 0 18px 18px 0; }
 }
+
+/* 访问流量的时间段切换：轻量分段控件，不要整排蓝色大按钮 */
+body.admin .card .seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid #e6ebf3;
+  border-radius: 11px;
+  background: #f4f6fb;
+  overflow: visible;
+}
+body.admin .card .seg button {
+  border: 0;
+  border-radius: 8px;
+  padding: 7px 14px;
+  background: transparent;
+  color: #5b6b7a;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: none;
+}
+body.admin .card .seg button:hover { background: #fff; color: #2f5fd0; }
+body.admin .card .seg button.on {
+  background: #fff;
+  color: #2f5fd0;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(31, 42, 55, .08);
+}
+body.admin .traffic-tools { gap: 10px 14px; }
+body.admin .traffic-opt { color: #5b6b7a; }
+@media (max-width: 760px) {
+  body.admin .card .seg { width: 100%; }
+  body.admin .card .seg button { flex: 1; padding: 8px 6px; }
+}
