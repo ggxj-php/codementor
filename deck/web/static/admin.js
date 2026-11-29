@@ -484,9 +484,9 @@ function render(state) {
 /* 后台也跟着身份卡走：标题、顶栏名字、头像、网页图标、主题色 */
 async function loadBranding() {
   // 身份卡已移除：系统后台使用固定的品牌名，不再按人设换主题
-  document.title = '码上学 · 系统后台';
+  document.title = '码上学 · 系统管理';
   const nameEl = document.getElementById('top-name');
-  if (nameEl) nameEl.textContent = '码上学 · 系统后台';
+  if (nameEl) nameEl.textContent = '管理员控制台';
 }
 
 /* 把 #rrggbb 主题色换算成浅/深档，覆盖后台用的那几个 CSS 变量 */
