@@ -1,4 +1,4 @@
-/* 兜底：万一脚本某一行抛异常，别让人卡在「看看钥匙…」——
+/* 兜底：万一脚本某一行抛异常，别让人卡在「状态加载中…」——
    至少把登录框放出来，而不是白屏干瞪眼。 */
 window.addEventListener('error', () => {
   const status = document.getElementById('status');
@@ -8,7 +8,7 @@ window.addEventListener('error', () => {
 'use strict';
 
 /* 后台管理前端：登录 -> 左侧导航切面板。
-   面板分六组：概览（仪表盘）、模型与接口、人设（系统提示词）、素材（表情包库）、
+   面板分六组：概览（仪表盘）、AI 模型服务、教学风格（系统提示词）、素材（互动素材）、
    用户、系统（检查更新）。
    口令是按天算的，所以这里不存任何东西，cookie 交给浏览器自己管。 */
 
@@ -431,14 +431,14 @@ function render(state) {
     : `地址来自 ${state.translate_base_source === 'admin' ? '后台' : 'env'}，` +
       `key 来自 ${state.translate_key_source === 'admin' ? '后台' : 'env'}。`;
 
-  // 向量模型：模型名和地址直接填出来给主人看着改，key 只说来源
+  // 讲义向量：模型名和地址直接填出来给主人看着改，key 只说来源
   embedModelEl.value = state.embed_model || '';
   embedBaseEl.value = state.embed_base_url || '';
   embedMaxTokensEl.value = state.embed_max_tokens || '';   // 0 = 自动探测，留空显示
   embedDimEl.textContent = state.embed_dim;
   renderEmbedSwitch(state);
   if (!state.embed_model || !state.embed_base_url) {
-    embedStateEl.textContent = '还没配全，知识库现在只用原查询和英文检索词那两路。';
+    embedStateEl.textContent = '还没配全，讲义库现在只用原查询和英文检索词那两路。';
   } else if (state.embed_key_source === 'admin') {
     embedStateEl.textContent = '当前 key 是后台设过的。';
   } else {
@@ -483,7 +483,7 @@ function render(state) {
 
 /* 后台也跟着身份卡走：标题、顶栏名字、头像、网页图标、主题色 */
 async function loadBranding() {
-  // 身份卡已移除：系统后台使用固定的品牌名，不再按人设换主题
+  // 身份卡已移除：系统后台使用固定的品牌名，不再按教学风格换主题
   document.title = '码上学 · 系统管理';
   const nameEl = document.getElementById('top-name');
   if (nameEl) nameEl.textContent = '管理员控制台';
@@ -735,14 +735,14 @@ function renderTraffic(info) {
   // 按天趋势
   const days = info.per_day || [];
   if (!days.length) {
-    trafficDaysEl.innerHTML = '<div class="hint">这段时间没有记录喵</div>';
+    trafficDaysEl.innerHTML = '<div class="hint">暂无记录</div>';
     trafficDaysHintEl.textContent = '';
   } else {
     const max = Math.max(1, ...days.map((d) => d.requests));
     trafficDaysEl.innerHTML = days.map((d) => {
       const h = Math.max(3, Math.round((d.requests / max) * 100));
       const title = `${d.date}：${d.requests} 次请求 / PV ${d.pv} / ${d.ips} 个 IP / 聊天 ${d.chat}`;
-      // 手机没有 hover，所以整根柱子做成可点的，明细显示在下面那行
+      // 手机没有 hover，所以整根柱状条做成可点的，明细显示在下面那行
       return `<div class="day-col" role="button" tabindex="0" title="${title}"
                    data-date="${d.date}" data-req="${d.requests}" data-pv="${d.pv}"
                    data-ips="${d.ips}" data-chat="${d.chat}">
@@ -751,7 +751,7 @@ function renderTraffic(info) {
         <div class="day-label">${d.date.slice(5)}</div>
       </div>`;
     }).join('');
-    trafficDaysHintEl.textContent = '柱高按「总请求数」；点一下柱子，当天的明细显示在下面（电脑上也可以悬停）。';
+    trafficDaysHintEl.textContent = '高度表示总请求数；点击柱状图查看当天明细。';
     // 默认把最后一天选中，手机上一进来就有数看
     paintDayDetail(trafficDaysEl.lastElementChild);
   }
@@ -786,7 +786,7 @@ function paintDayDetail(col) {
   if (!trafficDayDetailEl) return;
   trafficDaysEl.querySelectorAll('.day-col').forEach((c) => c.classList.toggle('on', c === col));
   if (!col || !col.dataset.date) {
-    trafficDayDetailEl.textContent = '点柱子看当天明细';
+    trafficDayDetailEl.textContent = '点击柱状图查看当天明细';
     return;
   }
   const d = col.dataset;
@@ -905,7 +905,7 @@ async function runIpAnalysis() {
   if (!ipModalIp) return;
   ipModalRunEl.hidden = true;
   ipModalAiEl.hidden = false;
-  ipModalAiEl.textContent = '助手正在分析这个 IP 的日志…';
+  ipModalAiEl.textContent = 'AI 助教正在分析这个 IP 的日志…';
   ipModalAiEl.classList.add('busy');
   try {
     const r = await api('/api/admin/ip-analyze', { ip: ipModalIp, days: trafficDays });
@@ -1197,7 +1197,7 @@ async function loadTraffic() {
   }
 }
 
-/* ---------------- 表情包库 ---------------- */
+/* ---------------- 互动素材 ---------------- */
 
 function nextStickerName(mood, ext) {
   let max = 0;
@@ -1213,7 +1213,7 @@ function nextStickerName(mood, ext) {
 function stickerCard(item, onDelete) {
   const card = el('div', 'sticker-card');
   const img = el('img', 'sticker-thumb');
-  // 表情包跟着身份卡走，走同一个按人设取图的接口（不能再用 /static/stickers）
+  // 互动表情跟着身份卡走，走同一个按教学风格取图的接口（不能再用 /static/stickers）
   img.src = `/api/persona/sticker/${encodeURIComponent(item.name)}`;
   img.alt = item.name;
   img.loading = 'lazy';
@@ -1253,7 +1253,7 @@ function renderStickers(data) {
   if (data.other && data.other.length) {
     const block = el('div', 'mood-block');
     const head = el('div', 'mood-head');
-    head.textContent = `没归类的（${data.other.length}）—— 文件名开头不是那八个心情，助手用不上，建议改个名`;
+    head.textContent = `没归类的（${data.other.length}）—— 文件名开头不是那八个心情，AI 助教用不上，建议改个名`;
     block.appendChild(head);
     const grid = el('div', 'sticker-grid');
     data.other.forEach((item) => grid.appendChild(stickerCard(item, deleteSticker)));
@@ -1271,11 +1271,11 @@ async function loadStickers() {
 }
 
 async function deleteSticker(name) {
-  if (!confirm(`确定把表情包 ${name} 删掉？删了就找不回来了。`)) return;
+  if (!confirm(`确定把互动表情 ${name} 删掉？删了就找不回来了。`)) return;
   try {
     const data = await api('/api/admin/stickers/delete', { name });
     renderStickers(data.library);
-    flash(`删掉啦：${data.removed}`, true);
+    flash(`已删除：${data.removed}`, true);
   } catch (err) {
     guard(err);
   }
@@ -1298,7 +1298,7 @@ async function uploadSticker() {
     const data = await apiUpload(`/api/admin/stickers/upload?name=${encodeURIComponent(name)}`, file);
     renderStickers(data.library);
     stickerFileEl.value = '';
-    flash(`收下啦：${data.name}（${fmtSize(data.size)}）`, true);
+    flash(`已上传：${data.name}（${fmtSize(data.size)}）`, true);
   } catch (err) {
     guard(err);
   } finally {
@@ -1338,7 +1338,7 @@ async function importZip() {
   }
 }
 
-/* ---------------- 工作区文件 ---------------- */
+/* ---------------- 临时文件 ---------------- */
 
 function wsRow(item) {
   const row = el('div', 'row');
@@ -1406,7 +1406,7 @@ async function loadWorkspace(dir) {
     data.entries.forEach((item) => wsListEl.appendChild(wsRow(item)));
     wsHintEl.textContent = data.truncated
       ? '文件太多，只列了前面一部分。'
-      : '点目录名进去，点「删除」删掉。助手也能读写这里。';
+      : '点目录名进去，点「删除」删掉。AI 助教也能读写这里。';
   } catch (err) {
     guard(err);
   }
@@ -1438,9 +1438,9 @@ async function uploadWorkspace() {
   }
 }
 
-/* ---------------- 知识库文档 ---------------- */
+/* ---------------- 课程讲义 ---------------- */
 
-/* 知识库改完会自动重启服务（索引是进程内建的），重启时这个页面会断线。
+/* 讲义库改完会自动重启服务（索引是进程内建的），重启时这个页面会断线。
    所以等 /api/ping 重新通了自己刷一下，主人不用手动刷新。
    定时器存起来：重新进来先掐掉上一串，免得叠出多条轮询链。 */
 let relaxTimer = null;
@@ -1481,7 +1481,7 @@ function knRow(item) {
   del.type = 'button';
   del.textContent = '删除';
   del.addEventListener('click', async () => {
-    if (!confirm(`确定把 ${item.path} 从知识库删掉？删完会自动重启重建索引。`)) return;
+    if (!confirm(`确定把 ${item.path} 从讲义库删掉？删完会自动重启重建索引。`)) return;
     try {
       const data = await api('/api/admin/knowledge/delete', { path: item.path });
       flash(data.message, true);
@@ -1752,8 +1752,8 @@ saveEmbedEl.addEventListener('click', async () => {
     render(await api('/api/admin/embed', body));
     embedKeyEl.value = '';
     flash(maxChanged
-      ? '向量模型存好了，重启服务重建索引后按新的块长生效'
-      : '向量模型存好了，重启服务后生效', true);
+      ? '讲义向量存好了，重启服务重建索引后按新的块长生效'
+      : '讲义向量存好了，重启服务后生效', true);
   } catch (err) {
     guard(err);
   } finally {
@@ -1778,7 +1778,7 @@ saveContextEl.addEventListener('click', async () => {
   }
 });
 
-/* ---------------- 系统提示词（人设） ----------------
+/* ---------------- 系统提示词（教学风格） ----------------
    整段提示词单独走一个接口（不塞进 _state()——那玩意儿每次刷配置都带一遍，太大了）。
    改完存在 admin.json 里，新开的会话立刻生效，不用重启。 */
 
@@ -1809,7 +1809,7 @@ promptTextEl.addEventListener('input', paintPromptCount);
 savePromptEl.addEventListener('click', async () => {
   const text = promptTextEl.value.trim();
   if (!text) {
-    flash('提示词不能空着喵——想用回内置的点「恢复内置的」', false);
+    flash('提示词不能为空；想恢复默认请点「恢复内置的」', false);
     return;
   }
   savePromptEl.disabled = true;
@@ -2088,7 +2088,7 @@ document.getElementById('user-create').addEventListener('click', async () => {
   }
 });
 
-/* ---------------- 工具开关 ---------------- */
+/* ---------------- 助教工具 ---------------- */
 
 let toolGroupsCache = [];
 
@@ -2161,7 +2161,7 @@ document.getElementById('tools-all').addEventListener('click', async () => {
   await saveTools();
 });
 
-/* ---------------- 配置总览（只读） ---------------- */
+/* ---------------- 系统配置（只读） ---------------- */
 
 async function loadConfig() {
   const box = document.getElementById('config-groups');
@@ -2257,7 +2257,7 @@ document.getElementById('core-prompt-reset').addEventListener('click', async () 
   }
 });
 
-/* ---------------- 技能包 ---------------- */
+/* ---------------- 扩展能力 ---------------- */
 function skillMsg(text, ok) {
   const el = document.getElementById('skill-msg');
   if (!el) return;
