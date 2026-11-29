@@ -1,5 +1,7 @@
 # 内置工具详解
 
+> 当前项目最常用的是教育域工具：`my_learning`（本人错题/考试/作业）、`search_knowledge`（查讲义）、`judge_code`（判题）。其余通用工具是基线能力，可在后台按组关闭。
+
 工具在后台「模型与接口 → 工具开关」里**按组开关**：关掉的组，模型连工具定义都看不到（省 token、少幻觉），硬调也会被拦。
 
 工具本身都是项目自己的代码，不需要额外起服务；只有 `run_code` 要系统里有编译器、`read_pdf` 要 `pypdf` + `pillow`、`draw_diagram` 可选装 graphviz（见 README 的依赖表）。
@@ -10,7 +12,8 @@
 |---|---|---|
 | 基础 | `get_time` `list_files` `read_file` `write_file` `delete_file` `send_sticker` | 时间、workspace 读写删、发表情包 |
 | 联网 | `web_search` `open_url` | 搜索、打开网页读正文 |
-| 知识库 | `search_knowledge` | 检索 `knowledge/` 里的资料 |
+| 课程讲义 | `search_knowledge` | 检索 `knowledge/` 里的讲义，回答带出处 |
+| 我的学习数据 | `my_learning` | 只读当前用户自己的错题、考试/作业、待办；参考答案仅内部判断 |
 | 文档与图片 | `read_pdf` `read_doc` `read_img` | 抽 PDF / DOCX 正文与配图、看图 |
 | 跑代码 / 画图 | `run_code` `render_html` `draw_diagram` `make_download_link` | 编译运行、渲染卡片、结构化画图、做下载链接 |
 | 数字取证 | `hash_file` `identify_file` `extract_strings` `carve_files` `file_metadata` | 哈希、类型识别、字符串、雕复、时间线 |
@@ -19,7 +22,7 @@
 | 文本处理 | `regex_test` `diff_text` `json_tool` `count_text` | 正则、差异、JSON、字数统计 |
 | 兜底检索 | `ultra_search` `ultra_fetch` | 付费兜底：常规搜索跑题 / 抓不到时用 |
 | 浏览器 | `browser_open` 等 12 个 | 真实浏览器操作：登录、点击、填表、抓图 / 视频 |
-| 技能包 | `list_skills` `load_skill` `list_skill_files` `read_skill_file` | 加载服务器上装好的 Agent Skills |
+| 技能包（基线遗留） | `list_skills` `load_skill` `list_skill_files` `read_skill_file` | 当前项目后台已不展示入口 |
 
 ---
 

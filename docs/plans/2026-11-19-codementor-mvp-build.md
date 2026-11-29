@@ -1,3 +1,5 @@
+> **历史设计文档 / 计划稿。** 当前已实现的功能、角色、接口与部署说明以仓库根 `README.md` 和 `docs/ADMIN.md`、`docs/CUSTOMIZE.md` 为准；本文保留当时的设计取舍。
+
 # CodeMentor MVP 实施计划（本地可跑 → 云端接入）
 
 > 依据：[技术方案](../design/2026-11-18-codementor-design.md)（已确认）
