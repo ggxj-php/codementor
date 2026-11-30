@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>码上学 · AI 助教</title>
   <link rel="stylesheet" href="/static/edu.css" />
-  <link rel="stylesheet" href="/static/assistant.css?v=20261128e" />
+  <link rel="stylesheet" href="/static/assistant.css?v=20261130a" />
   <script>
     window.MathJax = {
       tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']] },
@@ -78,10 +78,25 @@
       return String(text || "").replace(/\[\s*sticker\s*:\s*[a-zA-Z_]+\s*\]/gi, "");
     }
 
+    const ARTIFACT_MARK = /\[\[artifact:([0-9a-f]{16})\|([^\]\n]*)\]\]/g;
+
+    function artifactCard(id, title) {
+      const safeTitle = esc(title || "示意图");
+      return `<div class="a-artifact-card">
+        <div class="a-artifact-title">${safeTitle}</div>
+        <iframe class="a-artifact-frame" sandbox="allow-scripts"
+          src="/api/artifact/${id}" title="${safeTitle}" loading="lazy"></iframe>
+      </div>`;
+    }
+
     function renderMD(text) {
-      const html = CME.md(stripStickers(text));
-      // 模型偶尔把本地文件名写成 Markdown 图片，浏览器只会显示破图；
-      // 统一降级成文字，真正的图应通过 draw_diagram/render_html 工具产物展示。
+      const cards = [];
+      let raw = stripStickers(text).replace(ARTIFACT_MARK, (_, id, title) => {
+        cards.push({ id, title });
+        return `\n\n@@ARTIFACT${cards.length - 1}@@\n\n`;
+      });
+      let html = CME.md(raw);
+      // 本地文件名不是可访问图片，降级为文字，避免破图
       const tpl = document.createElement("template");
       tpl.innerHTML = html;
       tpl.content.querySelectorAll("img").forEach((img) => {
@@ -93,7 +108,11 @@
           img.replaceWith(label);
         }
       });
-      return tpl.innerHTML;
+      html = tpl.innerHTML;
+      cards.forEach((card, i) => {
+        html = html.replace(new RegExp(`@@ARTIFACT${i}@@`, "g"), artifactCard(card.id, card.title));
+      });
+      return html;
     }
 
     function addMessage(role, text = "") {
@@ -228,11 +247,17 @@
                 }
                 status.textContent = "";
               } else if (ev.type === "artifact") {
-                const img = document.createElement("img");
-                img.src = `/api/artifact/${ev.id}/svg`;
-                img.alt = ev.title || "示意图";
-                img.className = "a-artifact";
-                bot.appendChild(img);
+                // SVG 图内联更稳；render_html 卡片用 iframe 展示 HTML
+                if (ev.svg) {
+                  const box = document.createElement("div");
+                  box.className = "a-artifact-svg";
+                  box.innerHTML = ev.svg;
+                  bot.appendChild(box);
+                } else {
+                  const wrap = document.createElement("div");
+                  wrap.innerHTML = artifactCard(ev.id, ev.title);
+                  bot.appendChild(wrap.firstElementChild);
+                }
               } else if (ev.type === "error") {
                 const err = document.createElement("div");
                 err.className = "a-error";
