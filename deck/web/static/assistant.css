@@ -115,3 +115,11 @@ body {
 .msg { flex-wrap: wrap; }
 .msg .a-cite { flex-basis: 100%; margin: 4px 0 0 36px; order: 4; }
 .msg.user .a-cite { margin-left: 0; text-align: right; }
+
+/* 工具生成的卡片：render_html 是整页 HTML，必须用 iframe；draw_diagram 用内联 SVG */
+.a-artifact-card { margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; }
+.a-artifact-title { padding: 9px 12px; font-size: 12px; font-weight: 600; color: var(--sub); border-bottom: 1px solid var(--line); }
+.a-artifact-frame { display: block; width: 100%; height: 380px; border: 0; background: #fff; }
+.a-artifact-svg { margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: #fff; overflow-x: auto; }
+.a-artifact-svg svg { max-width: 100%; height: auto; display: block; }
+@media (max-width: 720px) { .a-artifact-frame { height: 340px; } }
