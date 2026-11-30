@@ -25,7 +25,6 @@
     <a href="/class">课程</a>
     <a href="/admin" id="nav-teacher" hidden>教师后台</a>
     <span class="spacer"></span>
-    <span class="name" id="invite" hidden style="cursor:pointer" title="点一下复制邀请码"></span>
     <span class="name" id="who"></span>
     <button id="history-toggle">历史</button>
     <button id="new-chat">新对话</button>
@@ -80,7 +79,21 @@
     }
 
     function renderMD(text) {
-      return CME.md(stripStickers(text));
+      const html = CME.md(stripStickers(text));
+      // 模型偶尔把本地文件名写成 Markdown 图片，浏览器只会显示破图；
+      // 统一降级成文字，真正的图应通过 draw_diagram/render_html 工具产物展示。
+      const tpl = document.createElement("template");
+      tpl.innerHTML = html;
+      tpl.content.querySelectorAll("img").forEach((img) => {
+        const src = img.getAttribute("src") || "";
+        if (!/^(https?:|\/)/i.test(src)) {
+          const label = document.createElement("span");
+          label.className = "a-error";
+          label.textContent = "[图片：" + (img.getAttribute("alt") || src || "未生成") + "]";
+          img.replaceWith(label);
+        }
+      });
+      return tpl.innerHTML;
     }
 
     function addMessage(role, text = "") {
@@ -291,14 +304,6 @@
       }
       me = data.user;
       $("#who").textContent = me.name;
-      if (me.invite_code) {
-        $("#invite").textContent = "邀请码 " + me.invite_code;
-        $("#invite").hidden = false;
-        $("#invite").onclick = () => {
-          navigator.clipboard?.writeText(me.invite_code);
-          CME.toast("邀请码已复制：" + me.invite_code);
-        };
-      }
       if (me.is_admin || me.is_teacher) $("#nav-teacher").hidden = false;
       await refreshHistory();
       if (sessionId) await loadSession(sessionId);
