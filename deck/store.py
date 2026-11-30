@@ -5,6 +5,7 @@ assistant 消息可能带 tool_calls，tool 消息带 tool_call_id 和长结果�
 用 JSON 最省事，以后加字段也不用改表。
 """
 import json
+import re
 import time
 import uuid
 
@@ -158,13 +159,42 @@ def _content_of(message):
 
 
 def display(messages):
-    """给网页聊天区看的精简版：只留用户说的和助手的正文，工具那些不摆出来。"""
+    """给网页聊天区看的精简版：只留用户说的和助手的正文，工具那些不摆出来。
+
+    产物工具结果里带 artifact_id；老消息可能没把 [[artifact:...]] 标记写进
+    正文，这里从 tool 消息补到上一条 assistant 上，刷新历史时卡片仍然能渲染。
+    """
     items = []
+    seen_artifacts = set()
+    last_assistant = None
     for message in messages:
         role = message.get("role")
+        if role == "tool":
+            try:
+                payload = json.loads(_content_of(message) or "{}")
+            except ValueError:
+                payload = {}
+            aid = payload.get("artifact_id") if isinstance(payload, dict) else ""
+            if aid and aid not in seen_artifacts:
+                seen_artifacts.add(aid)
+                title = payload.get("title") or "示意图"
+                mark = f"\n\n[[artifact:{aid}|{title}]]"
+                if last_assistant is not None:
+                    last_assistant["text"] += mark
+                else:
+                    last_assistant = {"role": "assistant", "text": mark.strip()}
+                    items.append(last_assistant)
+            continue
         if role not in ("user", "assistant"):
             continue
         text = _content_of(message)
         if text:
-            items.append({"role": role, "text": text})
+            for aid in re.findall(r"\[\[artifact:([0-9a-f]{16})\|", text):
+                seen_artifacts.add(aid)
+            item = {"role": role, "text": text}
+            items.append(item)
+            if role == "assistant":
+                last_assistant = item
     return items
+
+
