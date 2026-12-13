@@ -78,7 +78,7 @@
 | FunctionGraph | 代码判题 | 本地受限子进程（开发环境） |
 | OBS | 讲义/产物/数据库备份 | 本地文件 |
 | LTS | 应用日志、HTTP 访问日志 | `/var/log/codementor/app.log` |
-| ECS | 运行 FastAPI / Nginx / SQLite | — |
+| Flexus 应用服务器 L 实例 | 运行 FastAPI / Nginx / SQLite | — |
 
 LTS 使用华为云 LTS Producer SDK 异步上报；初始化放在后台线程，不阻塞 Web 服务。
 
