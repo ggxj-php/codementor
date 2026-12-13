@@ -78,7 +78,7 @@
 | **FunctionGraph** | 学生代码判题：隐藏测试点、限时限额、无公网 | `deck/edu/cloud.py`、`scripts/functiongraph_judge/` |
 | **OBS** | 讲义、产物、数据库备份同步 | `deck/edu/cloud.py`、`scripts/obs_sync.py` |
 | **LTS** | 应用日志 + HTTP 访问日志异步上报 | `deck/edu/lts_log.py` |
-| **ECS** | FastAPI + Nginx + SQLite 运行环境 | `Dockerfile`、`docker-compose.yml` |
+| **Flexus 应用服务器 L 实例** | FastAPI + Nginx + SQLite 运行环境 | `Dockerfile`、`docker-compose.yml` |
 
 本地开发没有云环境时，判题自动回退本地受限子进程，日志回退本地文件；比赛环境通过环境变量启用全部华为云能力。
 
