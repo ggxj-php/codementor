@@ -86,9 +86,9 @@
 
 ```text
 浏览器 / 手机 WebView
-        │ HTTPS
+        │ HTTP（演示环境）
         ▼
-      Nginx（80/443）
+      Nginx（80）
         │ 反向代理 127.0.0.1:8000
         ▼
      FastAPI（SSE + 页面 + 教育域 API）
@@ -160,7 +160,7 @@ python -m deck.web
 - 当前实现：学生端、教师端、管理员端、AI 助教、作业考试、判题、学情、华为云接入
 - 本地测试：`246 passed`
 - CI：GitHub Actions `ruff`、Python 3.11/3.12 测试、Docker build
-- 服务默认只监听 `127.0.0.1:8000`，由 Nginx 对外提供 80/443
+- 服务默认只监听 `127.0.0.1:8000`，由 Nginx 对外提供 80（HTTPS 可选）
 
 ```bash
 pytest -q
