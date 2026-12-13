@@ -88,7 +88,7 @@ sudo systemctl enable --now codementor-obs-sync.timer
 ## 7. 生产部署
 
 ```text
-Nginx 80/443 → 127.0.0.1:8000 → FastAPI
+Nginx 80 → 127.0.0.1:8000 → FastAPI
 ```
 
 systemd 示例：
